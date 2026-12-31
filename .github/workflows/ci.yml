@@ -86,24 +86,17 @@ jobs:
   coverage:
     # Python and shell each stay at 80% or more, and every script has a suite (#378).
     # Runs tests/scripts/run.sh too, which no other job runs.
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-26.04 # the first Ubuntu LTS with a kcov package
     steps:
       - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: '3.12'
-      - name: Install coverage.py and kcov (built from its release, Ubuntu has no package)
+      - name: Install coverage.py and kcov
         run: |
           python3 -m pip install coverage==7.18.1
           sudo apt-get update
-          sudo apt-get install -y binutils-dev cmake jq libcurl4-openssl-dev libdw-dev libelf-dev libiberty-dev libssl-dev zlib1g-dev
-          git init -q "$RUNNER_TEMP/kcov"
-          cd "$RUNNER_TEMP/kcov"
-          git fetch -q --depth 1 https://github.com/SimonKagstrom/kcov a39874f938ce13f7a65f253120d1ec946b349ffe # v43
-          git checkout -q FETCH_HEAD
-          cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
-          cmake --build build -j "$(nproc)"
-          sudo install build/src/kcov /usr/local/bin/kcov
+          sudo apt-get install -y jq kcov
       - name: Coverage of the scripts, by the test suites
         run: bash tests/coverage.sh --min 80
 

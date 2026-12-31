@@ -63,7 +63,7 @@ path	verdict	capability	entry_point	evidence	phase	archive_dest
 .github/markdown-link-check.json	KEEP				-	
 .github/pull_request_template.md	KEEP				-	
 .github/workflows/ci.yml	KEEP				-	
-.github/workflows/project-board-sync.yml	KEEP				-	
+.github/workflows/project-board-sync.yml	DROP	none, board items are added by hand	project board 5	every run failed since 2026-09-26, see #354	-	
 .gitignore	KEEP				-	
 .mcp.json	KEEP				-	
 .semgrep/hedging.yml	KEEP				-	

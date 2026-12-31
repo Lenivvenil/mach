@@ -80,14 +80,16 @@ chmod +x "$OUT/bin/python3" "$OUT/bin/bash"
 SUITES=(
     tests/scripts/run.sh
     tests/config/run.sh
-    tests/jev/run.sh
     tests/setup/run.sh
     plugin/scripts/test-commit-msg-check.sh
     bootstrap/scripts/test-mini-preflight.sh
+    tests/jev/run.sh
 )
 # The suites share nothing but the repository, which they only read, so they run side by side.
+# The last one measures time against a limit, so it waits for the others.
 pids=()
 for suite in "${SUITES[@]}"; do
+    [ "$suite" != tests/jev/run.sh ] || while [ -n "$(jobs -pr)" ]; do sleep 0.2; done
     PATH="$OUT/bin:$PATH" "$BASH_BIN" "$suite" > "$OUT/${suite//\//-}.log" 2>&1 &
     pids+=("$!")
 done

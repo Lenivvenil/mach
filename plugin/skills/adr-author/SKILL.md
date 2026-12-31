@@ -7,11 +7,12 @@ description: Write an ADR in MADR 4.0 through a short interview. Use for /adr, "
 
 ## When to invoke
 
-Invoked by `/adr` command or when operator says:
+Invoked as `/mach:adr-author`, or when the operator says (in English or Russian):
 - "нужен ADR"
 - "зафиксируем решение"
 - "создай новое архитектурное решение"
-- «architectural decision record»
+- "architectural decision record"
+- "record this decision as an ADR"
 
 ## Hard prerequisites
 
@@ -22,56 +23,56 @@ Before starting, verify:
 
 ## The seven-step interview
 
-Conduct sequentially. Do not skip. Do not let operator shortcut.
+Conduct sequentially. Do not skip. Do not let operator shortcut. Ask in the language the operator writes in.
 
 ### Step 1: Context (why now?)
 
 Ask:
-> Что именно происходит, что требует решения сейчас? Не история, а триггер — что в вас толкает принять это решение в этот момент?
+> What exactly is happening that needs a decision now? Not the history but the trigger: what makes you take this decision at this moment?
 
 Two-to-four sentences. Write as-is into Context section.
 
 ### Step 2: Decision Drivers
 
 Ask:
-> Какие силы определяют выбор?
+> Which forces determine the choice?
 
 If there is only one driver, say so: this may be a task, not a decision.
 
 ### Step 3: Considered Options
 
 Ask:
-> Какие варианты вы реально рассмотрели? Соломенные чучела не считаются. Если текущее положение дел — реальный вариант, включите его.
+> Which options did you really consider? Strawmen do not count. If leaving things as they are is a real option, include it.
 
 For each option:
-> Дайте одно предложение, что это — чтобы человек через полгода понял.
+> Say in one sentence what it is, so that someone understands it six months from now.
 
 If an option looks obviously wrong or a strawman, PUSH BACK:
-> "Это кажется соломенной фигурой. Что именно в ней плохо, и почему вы её включили? Если она действительно нереалистичная, замените настоящей альтернативой."
+> "This looks like a strawman. What exactly is bad about it, and why did you include it? If it is really unrealistic, replace it with a true alternative."
 
 ### Step 4: Pros and Cons per option
 
 For each option, ask:
-> Что хорошего и что плохого? Если у варианта нет цены, её ещё не нашли.
+> What is good about it and what is bad? If an option has no cost, the cost has not been found yet.
 
 ### Step 5: Decision Outcome
 
 Ask:
-> Какой вариант выбираете и почему? Обоснование должно ссылаться на Decision Drivers.
+> Which option do you choose, and why? The rationale must refer to the Decision Drivers.
 
 If the project has written principles or rules (`AGENTS.md`, `docs/principles.md`), cite the ones the choice relies on.
 
 ### Step 6: Positive/Negative Consequences
 
 Ask:
-> Положительные последствия и отрицательные. Если отрицательных нет, вы себя уговариваете, а не принимаете решение.
+> Positive consequences and negative ones. If there are no negative ones, you are talking yourself into it, not deciding.
 
 ### Step 7: Confirmation + Re-visit Trigger
 
 Ask:
-> **Confirmation:** Как мы узнаем, что решение было правильным? Конкретный механизм — не "будем следить", а "раз в неделю проверять X, порог Y".
+> **Confirmation:** How will we know that the decision was right? Name a mechanism: not "we will keep an eye on it" but "check X once a week, threshold Y".
 >
-> **Re-visit Trigger:** При каком фальсифицируемом условии решение пересматривается? Если вы не можете придумать — решение не является решением, это догма.
+> **Re-visit Trigger:** Under which falsifiable condition is the decision revisited? If you cannot name one, it is not a decision but a dogma.
 
 ## Output
 
@@ -81,10 +82,10 @@ Write `docs/decisions/NNNN-<slug>.md` from the project's `docs/decisions/adr-tem
 
 After writing:
 
-> ADR черновик написан в `docs/decisions/NNNN-<slug>.md`. Следующий шаг: `@agent-adr-reviewer docs/decisions/NNNN-<slug>.md`. Если reviewer одобрит — `git checkout -b adr/NNNN-<slug> && git commit && gh pr create --label type:adr`.
+> The draft ADR is in `docs/decisions/NNNN-<slug>.md`. Next step: `@agent-adr-reviewer docs/decisions/NNNN-<slug>.md`. If the reviewer approves: `git checkout -b adr/NNNN-<slug> && git commit && gh pr create --label type:adr`.
 
 ## Hard rules
 
-- НЕ пропускайте шаги, даже если operator торопится.
-- НЕ пишите за оператора. Если оператор даёт общие слова — переспрашивайте.
-- НЕ сокращайте interview до template-filling. Смысл skill — в качестве мышления, а не в форме.
+- Do NOT skip steps, even when the operator is in a hurry.
+- Do NOT write for the operator. If the operator answers in generalities, ask again.
+- Do NOT reduce the interview to filling in a template. The point of the skill is the quality of thinking, not the form.

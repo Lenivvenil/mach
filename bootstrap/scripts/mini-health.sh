@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# mini-health — weekly health-check всего стека:
+# mini-health — weekly health check of the whole stack:
 # LaunchAgents, disk, Claude Code auth, MCP servers, gh and codex auth.
 
 set -uo pipefail
@@ -55,7 +55,6 @@ fi
 echo ""
 echo "MCP:"
 if [ -f ~/.claude.json ] || [ -f ~/.claude/settings.json ]; then
-    # Парсим mcpServers
     settings_file=~/.claude/settings.json
     [ -f ~/.claude.json ] && settings_file=~/.claude.json
     mcp_count=$(jq -r '.mcpServers // {} | keys | length' "$settings_file" 2>/dev/null || echo 0)

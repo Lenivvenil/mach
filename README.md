@@ -1,77 +1,132 @@
 # MACH
 
-**Managed AI-Assisted Change.** Не связан с MACH Alliance (Microservices, API-first, Cloud-native, Headless). До октября 2026 назывался claude-mini ([ADR-0034](docs/decisions/0034-rename-project-to-mach.md)).
+**Managed AI-Assisted Change: a Claude Code plugin that keeps an agent's work reviewable.**
 
-> Харнесс для Claude Code: роли по вызову, скиллы цикла задачи, хук формата коммитов.
-> Включается только в том проекте, где его развернули. Разворачивается и убирается одной командой.
+Claude Code writes code quickly. It also writes commits that nobody can read later, plans that no one checked, and decisions that live only in a chat. MACH adds the missing process to one project at a time:
 
-## Развёртывание
+- a hook that refuses a `git commit` whose subject breaks [Conventional Commits](https://www.conventionalcommits.org/) and tells Claude why
+- skills that take an issue through plan, decision record, implementation, review and hand-off
+- read-only critics that look for problems and never edit code
 
-Инструкция для человека и для агента — [DEPLOY.md](DEPLOY.md), решение — [ADR-0031](docs/decisions/0031-project-scoped-plugin-two-layer-deploy.md). Можно попросить Claude в проекте: «deploy my harness for this project», указав путь к клону.
+You turn it on in the projects you choose. Your other projects, your global git config and your shell profile stay as they are, and one command removes it again.
+
+MACH is not affiliated with the MACH Alliance (Microservices, API-first, Cloud-native, Headless). Until October 2026 the project was called claude-mini ([ADR-0034](docs/decisions/0034-rename-project-to-mach.md)).
+
+## Requirements
+
+- macOS or Linux
+- git, Python 3, jq
+- [Claude Code](https://code.claude.com/docs/en/setup), logged in
+- [GitHub CLI](https://cli.github.com), logged in: the skills read issues and open pull requests with it
+- optional: [Codex CLI](https://github.com/openai/codex) for a second opinion on a diff
+
+`setup/harness assess` tells you which of these are missing.
+
+## Quick start
 
 ```bash
-git clone https://github.com/Lenivvenil/mach.git ~/mach   # один раз
-cd <твой-проект>
-~/mach/setup/harness assess --project .     # что есть, чего нет; ничего не пишет
-~/mach/setup/harness apply --project .      # только недостающее
-~/mach/setup/harness verify --project .     # всё ли готово
-~/mach/setup/harness uninstall --project .  # вернуть как было
+git clone https://github.com/Lenivvenil/mach.git ~/mach   # once per machine
+cd <your-project>
+~/mach/setup/harness assess --project .     # what is there and what is missing; writes nothing
+~/mach/setup/harness apply --project .      # adds only what is missing
+~/mach/setup/harness verify --project .     # exit 0 means ready
 ```
 
-Два слоя. Слой машины проверяет программы и входы (git, python3, jq, claude, gh, по желанию codex и node). Системную программу он ставит только с явного согласия `--allow-system <id>`. Слой проекта включает плагин в `--scope local` этого проекта и добавляет локальные файлы в `.git/info/exclude`. В других проектах и сессиях плагина нет.
+Start a new Claude Code session in the project. When Claude tries `git commit -m "just did stuff"`, the hook stops it with this reason:
 
-## Что внутри
+```text
+mach: commit subject is not Conventional Commits. Expected: type(scope?)!?: subject, types feat|fix|docs|style|refactor|perf|test|build|ci|chore|revert|adr. Got: 'just did stuff'
+```
 
-| Компонент | Что делает |
+To remove everything that `apply` added to the project:
+
+```bash
+~/mach/setup/harness uninstall --project .
+```
+
+You can also ask Claude itself, "deploy my harness for this project", and give it the path of the clone. The instructions it follows are in [DEPLOY.md](DEPLOY.md).
+
+## What setup changes
+
+There are two layers ([ADR-0031](docs/decisions/0031-project-scoped-plugin-two-layer-deploy.md)).
+
+| Layer | What `apply` does |
 |---|---|
-| `/mach:feature <issue>` | ведёт задачу от issue до PR, в конце передаёт работу; вливает владелец |
-| `/mach:plan <issue>` | пишет `plan.md`: варианты, выбор, тесты, риски; по желанию советник Jev |
-| `/mach:adr-author` | ADR по MADR 4.0 через интервью |
-| `/mach:codex-review [base]` | второе мнение Codex по ветке и незакоммиченному |
-| `/mach:handoff` | журнал, затем снимок `STATE.md`, чтобы продолжить за пять минут |
-| `/mach:domain-discovery` | интервью по Event Storming, черновик пишет `domain-researcher` |
-| `/mach:backlog-review` | разбор бэклога, выполняются только одобренные команды |
-| `/mach:project-health` | время ревью, возраст задач, ADR в ожидании, расходы из CodeBurn |
-| роли | `adversarial-critic`, `security-reviewer`, `reliability-reviewer`, `docs-reviewer`, `domain-reviewer`, `adr-reviewer`, `backlog-groomer`, `domain-researcher`, `solutions-architect` |
-| хук `PreToolUse` | на `git commit` из Claude проверяет формат Conventional Commits |
+| Machine | Checks programs and logins. Installs a program only when you name it with `--allow-system <id>` |
+| Project | Enables the plugin with `--scope local` and adds two lines to `.git/info/exclude`, so that local files stay out of commits |
 
-Роли вызываются по описанию, когда задача к ним подходит. Промпт роли грузится только при вызове. Модели не закреплены: роли наследуют модель сессии, Codex берёт свою из `~/.codex/config.toml`.
+Keep the clone where it is. Projects load the plugin from it.
 
-## Настройка
+## What is inside
 
-Значения по умолчанию — `plugin/config/defaults.json`, допустимые ключи — `plugin/config/schema.json`. Проект переопределяет только нужное в `.claude/mach.json`, например `{"schema_version": 1, "commit": {"types": ["feat", "fix", "docs"]}}`. Неизвестный ключ считается ошибкой.
+| Component | What it does |
+|---|---|
+| `/mach:feature <issue>` | Takes an issue to an open pull request and hands the work over. The owner merges |
+| `/mach:plan <issue>` | Writes `plan.md`: options, choice, tests, risks. Can ask the Jev advisory service |
+| `/mach:adr-author` | Writes an architecture decision record (MADR 4.0) through an interview |
+| `/mach:codex-review [base]` | Asks Codex for a second opinion on the branch or on uncommitted changes |
+| `/mach:handoff` | Adds a journal entry and replaces the `STATE.md` snapshot, so that the next session can resume |
+| `/mach:domain-discovery` | Runs an Event Storming interview. The `domain-researcher` agent writes the draft |
+| `/mach:backlog-review` | Goes through the open issues and runs only the commands you approve |
+| `/mach:project-health` | Reports review time, issue age, pending ADRs, and costs from CodeBurn |
+| Agents | `adversarial-critic`, `security-reviewer`, `reliability-reviewer`, `docs-reviewer`, `domain-reviewer`, `adr-reviewer`, `backlog-groomer`, `domain-researcher`, `solutions-architect` |
+| `PreToolUse` hook | Checks every `git commit` that Claude runs |
 
-```bash
-plugin/bin/config validate .claude/mach.json
-plugin/bin/config effective
+Claude picks an agent by its description, and the prompt of an agent is loaded only when it is called. No model is fixed: agents use the model of the session, and Codex reads its own from `~/.codex/config.toml`.
+
+The hook sees only the commits that Claude Code makes. It does not check commits that you make in a terminal.
+
+## Configuration
+
+Defaults are in [`plugin/config/defaults.json`](plugin/config/defaults.json), allowed keys in [`plugin/config/schema.json`](plugin/config/schema.json). A project overrides what it needs in `.claude/mach.json`:
+
+```json
+{
+  "schema_version": 1,
+  "commit": { "types": ["feat", "fix", "docs"] }
+}
 ```
 
-Внешние сервисы необязательны. Без Codex, Jev, CodeBurn или сети харнесс работает в урезанном режиме и прямо говорит, чего нет. Jev и CodeBurn по умолчанию выключены.
+An unknown key is an error, and with a broken config the hook refuses commits instead of falling back to the defaults. Check the file from your project:
 
-## Принципы
+```bash
+~/mach/plugin/bin/config validate .claude/mach.json
+~/mach/plugin/bin/config effective            # defaults merged with the project's values
+```
 
-Контракт проекта — [docs/principles.md](docs/principles.md):
+`"output": { "language": "ru" }` switches the setup reports to Russian.
 
-1. **Размытость — нарушение.** Правильный вариант с обоснованием или честное «не знаю» и эксперимент.
-2. **Claude — критик, решает оператор.** Trade-off закрывает только человек.
-3. **Сначала детерминированный тулинг, потом агент.**
-4. **Знание живёт в репозитории или нигде.**
-5. **Scope — граница проекта.** Харнесс действует только там, где плагин включён на уровне проекта.
-6. **Команды живут в проекте.** Это скиллы плагина с пространством имён, глобального namespace нет.
-7. **Открытый формат — источник истины, vendor — расходник.**
-8. **Антихрупкость по домену, запас 2–3×.**
-9. **Перехват — контракт.** При отказе LLM оператор продолжает с точки остановки.
+External services are optional. Without Codex, Jev, CodeBurn or a network the harness does less and says what is missing. Jev and CodeBurn are off by default.
 
-Правило отбора: правило, проверка или строка промпта попадают в харнесс, только если называют отказ, который предотвращают ([docs/port/PLAN.md §2](docs/port/PLAN.md)).
+## Principles
 
-## Разработка
+The full text is in [docs/principles.md](docs/principles.md).
 
-Структура, проверки и правила для агентов — в [AGENTS.md](AGENTS.md). Claude Code читает его сам, CLAUDE.md не нужен. Перенос v1 в плагин описан в [docs/port/PLAN.md](docs/port/PLAN.md). Ушедшие из работы файлы v1 лежат в `docs/history/`, их опись — `tools/port-run/ledger.tsv`.
+1. **Vagueness is a violation.** Give the right option with a reason, or say "I don't know" and name the experiment.
+2. **Claude is a critic, the operator decides.** Only a person closes a trade-off.
+3. **Deterministic tooling first, then an agent.**
+4. **Knowledge lives in the repository or nowhere.**
+5. **Scope is the project boundary.** The harness acts only where the plugin is enabled.
+6. **Commands belong to the project.** They are plugin skills with a namespace, not global commands.
+7. **An open format is the source of truth, a vendor is replaceable.**
+8. **Antifragile by domain, with a 2–3× reserve.**
+9. **Takeover is a contract.** When the model fails, the operator goes on from where it stopped.
 
-## MCP-серверы
+A rule, a check or a line of a prompt is added only if it names the failure it prevents ([docs/port/PLAN.md §2](docs/port/PLAN.md)).
 
-`.mcp.json` подключает `serena` (stdio, `v1.2.0`), `context7` (stdio, `2.2.4`) и `github` (HTTP). Транспортная политика — [ADR-0028](docs/decisions/0028-mcp-transport-security.md): stdio по умолчанию, HTTP только для явно разрешённых адресов, stdio-серверы закреплены по версии.
+## Development
 
-## Лицензия
+The layout, the rules and all checks are in [AGENTS.md](AGENTS.md), which Claude Code reads by itself. The two tests that show the most:
 
-MIT. См. `LICENSE`.
+```bash
+bash tests/coverage.sh    # all suites, coverage of Python and shell; needs coverage.py, kcov, jq
+bash tests/e2e/run.sh     # real Claude Code, stub model, no key; needs claude, jq
+```
+
+How version 1 became a plugin is described in [docs/port/PLAN.md](docs/port/PLAN.md). Its retired files are in `docs/history/` in their original wording, partly in Russian, and are listed in `tools/port-run/ledger.tsv`.
+
+`.mcp.json` connects three MCP servers for work on this repository: `serena` and `context7` over stdio, pinned to a version, and `github` over HTTP. The policy is [ADR-0028](docs/decisions/0028-mcp-transport-security.md).
+
+## License
+
+[MIT](LICENSE)

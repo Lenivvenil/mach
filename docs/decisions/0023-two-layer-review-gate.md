@@ -14,8 +14,8 @@ hands it directly to the LLM critic. Style violations, cyclomatic-complexity
 overruns, copy-paste blocks, and TODO-without-issue-ref — every class of
 defect a deterministic linter detects in milliseconds at zero token cost — are
 instead rediscovered by the LLM at cost, with lower precision and without a
-reproducible threshold. `docs/principles.md` §3 ("сначала детерминированный
-тулинг, потом, может быть, агент") states the inverse contract: deterministic
+reproducible threshold. `docs/principles.md` §3 ("deterministic tooling
+first, then, maybe, an agent") states the inverse contract: deterministic
 tooling first; LLM only on semantics the AST cannot reach. The current
 `/review` violates that principle structurally — there is no layer 1.
 
@@ -32,15 +32,15 @@ before `/implement`:
 5. The **two modes of `verify.sh`** — diff-scan (default, for `/review`)
    and full-scan (`--full`, for baseline establishment).
 
-The decision meets `docs/principles.md#что-значит-архитектурно-значимо` on two
+The decision meets `docs/principles.md#what-architecturally-significant-means-the-adr-trigger` on two
 counts. First, six new cross-cutting tool dependencies enter the pipeline at
-once — the ADR-trigger criterion "добавляется или удаляется зависимость,
-которая становится cross-cutting" fires six times over. Second, the chosen
+once — the ADR-trigger criterion "a dependency that becomes
+cross-cutting is added or removed" fires six times over. Second, the chosen
 thresholds (CC ≤ 10, MI > 65, jscpd `min-tokens:50 min-lines:5`) become the
 zero-warning baseline across every consuming pet-project, and raising any of
 them later requires every pet-project that has been driven to that baseline
-to be re-baselined; this satisfies "принимается ограничение, которое будет
-трудно снять через 6 месяцев."
+to be re-baselined; this satisfies "a constraint is accepted that will be
+hard to lift in 6 months."
 
 ## Decision Drivers
 
@@ -517,7 +517,7 @@ Reconsider this decision when **any** of the following becomes true:
   a stricter baseline.
 * **Two consecutive `/gate-audit` runs report the layer-1 gate as
   ROI < 0.2** (per the operational rule in `docs/principles.md`
-  "Gate ROI обязателен"). The gate is removed or restructured per the
+  "Gate ROI is mandatory"). The gate is removed or restructured per the
   audit's recommendation.
 
 ## Out of Scope

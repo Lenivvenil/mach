@@ -13,7 +13,7 @@ The choice is architecturally significant: `/qa` is a new public slash command (
 
 ## Decision Drivers
 
-* Test/docs gaps are structural, not discipline failures — enforcement must be wired into the pipeline, not into operator memory (`docs/principles.md` Directive 4: "Knowledge в инструментах, не в памяти").
+* Test/docs gaps are structural, not discipline failures — enforcement must be wired into the pipeline, not into operator memory (`docs/principles.md` Directive 4: "Knowledge in tools, not in memory").
 * `/review` is intentionally read-only (ADR-0007); granting it write capability would void the separation-of-concerns guarantee that the critic does not modify the artefact it critiques.
 * The repair window is *after* code is written and *before* an independent critic sees it — repair must not be folded into review.
 * Failure mode must match the existing graceful-degradation pattern (ADR-0005): surface findings, do not block the pipeline. This aligns with `docs/principles.md` Directive 3, which scopes hard gates to high-risk changes and keeps low-risk advisory loops unblocked.
@@ -116,4 +116,4 @@ Reopen this decision if **either** condition becomes true:
 * Related: ADR-0014 (step-count governance — budget envelope this ADR fits inside).
 * Related: ADR-0015 (domain invariants in review — adjacent reviewer contract, unaffected).
 * Closes: issue #66.
-* Principles invoked: `docs/principles.md` Directive 3 ("Автоматизировать только низкорискованное" — advisory mode for low-risk gate), Directive 4 ("Knowledge в инструментах, не в памяти" — pipeline carries the gate, not memory), `docs/principles.md#definition-of-done` (QA section in PR body is DoD-supporting).
+* Principles invoked: `docs/principles.md` Directive 3 ("Automate only low-risk" — advisory mode for low-risk gate), Directive 4 ("Knowledge in tools, not in memory" — pipeline carries the gate, not memory), `docs/principles.md#definition-of-done` (QA section in PR body is DoD-supporting).

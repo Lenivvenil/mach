@@ -1,15 +1,15 @@
 ---
 name: Bug
-about: Ошибка в существующей функциональности
+about: Something that exists does not work
 labels: ["type:bug", "needs-triage"]
 ---
 
-## Что сломано
+## What is broken
 
-## Шаги воспроизведения
+## Steps to reproduce
 
-## Ожидаемое поведение
+## Expected behaviour
 
-## Фактическое поведение
+## Actual behaviour
 
 ## Environment

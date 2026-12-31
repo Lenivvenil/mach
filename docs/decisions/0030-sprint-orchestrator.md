@@ -8,85 +8,85 @@
 
 ## Context and Problem Statement
 
-Текущий feature pipeline (`/feature <issue>`) запускается оператором по одному тикету за раз. Когда в Sprint-колонке висит N тикетов, оператор вынужден повторять одну и ту же последовательность вручную — это узкое место для autonomous backlog sweep (#44 Phase-0). Нужен механизм, который проходит по всему Sprint-статусу подряд без модификации существующего pipeline и без потери per-ticket изоляции; решение архитектурно значимо, потому что фиксирует контракт между внешним оркестратором и Claude Code как runtime'ом, выбирает источник истины для прогресса и определяет границу escalation'а.
+The operator starts the current feature pipeline (`/feature <issue>`) for one ticket at a time. When N tickets are waiting in the Sprint column, the operator has to repeat the same sequence by hand, and this is a bottleneck for the autonomous backlog sweep (#44 Phase-0). A mechanism is needed that goes through the whole Sprint status in a row without modifying the existing pipeline and without losing per-ticket isolation; the decision is architecturally significant because it fixes the contract between the external orchestrator and Claude Code as a runtime, chooses the source of truth for progress and defines the escalation boundary.
 
 ## Decision Drivers
 
-* Pipeline должен остаться неизменным — добавление autonomous sweep не должно требовать правки `/feature`, `/plan`, `/implement` или любого существующего skill'а; иначе нарушается Принцип 2 (Claude — критик, не executor: skill «один тикет» не превращается в multi-issue executor)
-* GitHub — источник истины: статус Sprint, факт завершения тикета, escalation state должны быть проверяемы через `gh` API, а не через session-state или `.sprint-state` в одиночку (Принцип 7: vendor — расходник, артефакт читаем без оркестратора)
-* Per-ticket isolation: контекст тикета N не должен протекать в тикет N+1 — каждая сессия Claude Code изолирована своим context window, что детерминирует контракт «один тикет — одна сессия»
-* Детерминированная пост-верификация: успех sweep'а проверяется наблюдаемым фактом в репо/GitHub (PR существует, issue закрыт, label `needs-human` повешен), а не доверием к stdout Claude Code (Принцип 3: сначала детерминированный тулинг)
-* Continuity-контракт: при сбое sweep'а посередине оператор должен иметь возможность открыть репо и продолжить руками с точки остановки без расспросов LLM (Принцип 9)
+* The pipeline must stay unchanged. Adding the autonomous sweep must not require editing `/feature`, `/plan`, `/implement` or any existing skill; otherwise it violates Principle 2 (Claude is a critic, not an executor: a "one ticket" skill does not turn into a multi-issue executor)
+* GitHub is the source of truth: the Sprint status, the fact that a ticket is completed and the escalation state must be verifiable through the `gh` API, not through session state or `.sprint-state` alone (Principle 7: the vendor is a consumable, the artifact is readable without the orchestrator)
+* Per-ticket isolation: the context of ticket N must not leak into ticket N+1. Every Claude Code session is isolated by its own context window, which makes the contract "one ticket, one session" deterministic
+* Deterministic post-verification: the success of a sweep is checked by an observable fact in the repo/GitHub (the PR exists, the issue is closed, the `needs-human` label is set), not by trusting the stdout of Claude Code (Principle 3: deterministic tooling first)
+* Continuity contract: if the sweep fails midway, the operator must be able to open the repo and continue by hand from the point where it stopped without questioning an LLM (Principle 9)
 
 ## Considered Options
 
-* **Вариант A.** Headless-step-per-call — один `claude -p` вызов на стадию pipeline (plan, implement, qa, review) с реконструкцией контекста между вызовами
-* **Вариант B.** `/sprint` slash-команда внутри одной живой сессии Claude Code, цикл по всем Sprint-тикетам в пределах одного context window
-* **Вариант C.** Orchestrator внутри `/feature` — модифицировать `/feature` так, чтобы он сам обнаруживал и обрабатывал все Sprint-тикеты
-* **Вариант D.** Внешний bash-процесс `bootstrap/scripts/sprint.sh`, одна Claude Code сессия на тикет через `claude -p "/feature <issue>"`, детерминированная пост-верификация фактов в репо/GitHub, закрытый список escalation-триггеров — выбран
+* **Option A.** Headless-step-per-call: one `claude -p` call per pipeline stage (plan, implement, qa, review) with context reconstructed between calls
+* **Option B.** A `/sprint` slash command inside one live Claude Code session, looping over all Sprint tickets within one context window
+* **Option C.** Orchestrator inside `/feature`: modify `/feature` so that it discovers and processes all Sprint tickets itself
+* **Option D.** An external bash process `bootstrap/scripts/sprint.sh`, one Claude Code session per ticket via `claude -p "/feature <issue>"`, deterministic post-verification of facts in the repo/GitHub, a closed list of escalation triggers (chosen)
 
 ## Decision Outcome
 
-Chosen option: **Вариант D**, потому что он закрывает все пять drivers одним внешним процессом и ни одной модификацией существующего pipeline. Sprint orchestrator живёт как `bootstrap/scripts/sprint.sh` снаружи Claude Code — это применение Принципа 2: skill `/feature` остаётся single-issue orchestrator'ом, а multi-issue logic'а вынесена туда, где её можно реализовать на bash + `gh` без LLM. Источником истины остаётся GitHub (Принцип 7): прогресс sweep'а читается через `gh issue list --label sprint`, `gh pr list`, `gh issue view --json labels`; локальный `.sprint-state` — только кэш для restart-recovery, не canonical state. Per-ticket isolation достигается тем, что каждая итерация bash-цикла спавнит новый процесс `claude -p`, который начинает с чистого context window — это естественное свойство headless-вызова, не отдельная логика. Детерминированная пост-верификация (Принцип 3) реализуется bash-функциями: после каждого `claude -p` оркестратор сверяется не со stdout, а с фактами — `gh pr view <N>`, `gh issue view <N> --json state,labels`. Continuity (Принцип 9): оператор в любой момент может прочитать `.sprint-state` (plain JSON) или GitHub-метки и продолжить без LLM. Альтернативы отвергнуты по конкретным причинам ниже.
+Chosen option: **Option D**, because it closes all five drivers with one external process and not a single modification of the existing pipeline. The sprint orchestrator lives as `bootstrap/scripts/sprint.sh` outside Claude Code. This applies Principle 2: the `/feature` skill remains a single-issue orchestrator, and the multi-issue logic is moved to where it can be implemented in bash + `gh` without an LLM. GitHub remains the source of truth (Principle 7): sweep progress is read through `gh issue list --label sprint`, `gh pr list`, `gh issue view --json labels`; the local `.sprint-state` is only a cache for restart recovery, not canonical state. Per-ticket isolation is achieved because every iteration of the bash loop spawns a new `claude -p` process, which starts with a clean context window. This is a natural property of a headless call, not separate logic. Deterministic post-verification (Principle 3) is implemented with bash functions: after every `claude -p` the orchestrator checks against facts, not stdout: `gh pr view <N>`, `gh issue view <N> --json state,labels`. Continuity (Principle 9): at any moment the operator can read `.sprint-state` (plain JSON) or the GitHub labels and continue without an LLM. The alternatives are rejected for the specific reasons below.
 
 ### Positive Consequences
 
-* Pipeline не модифицируется ни в одной точке — `/feature`, `/plan`, `/implement` и все агенты остаются single-issue по контракту, что соответствует Принципу 2 и не создаёт регрессии в существующем потоке
-* GitHub как источник истины сохранён — прогресс sweep'а читается через `gh` без `sprint.sh` и без локального state-файла; Принцип 7 удовлетворён
-* Per-ticket изоляция получается даром: каждая сессия `claude -p` начинается с чистого context window — context bleed между тикетами невозможен по конструкции
-* Оператор может проинспектировать любой тикет mid-sweep чтением GitHub — никакого опаквого session state, никаких «надо дождаться окончания, чтобы посмотреть прогресс»
+* The pipeline is not modified at any point: `/feature`, `/plan`, `/implement` and all agents stay single-issue by contract, which conforms to Principle 2 and creates no regression in the existing flow
+* GitHub is preserved as the source of truth: sweep progress is read through `gh` without `sprint.sh` and without the local state file; Principle 7 is satisfied
+* Per-ticket isolation comes for free: every `claude -p` session starts with a clean context window, so context bleed between tickets is impossible by construction
+* The operator can inspect any ticket mid-sweep by reading GitHub: no opaque session state, no "have to wait until it finishes to see the progress"
 
 ### Negative Consequences
 
-* Локальный `.sprint-state` файл нужен для restart-recovery — это не GitHub-артефакт, потенциальный источник дрейфа между локальным кэшем и канонической GitHub-картиной
-* Зависимость от формата JSON-вывода Claude Code CLI — если Anthropic меняет shape stream'а, `sprint.sh` ломается; парсинг — известная точка хрупкости
-* Каждый тикет спавнит полную Claude Code сессию — cold-start overhead на каждый тикет (token cost, latency на загрузку CLAUDE.md, повторное чтение контекста); 10 тикетов = 10 cold-start'ов
-* GitHub-side audit trail отсутствует — какие именно тикеты обработаны в данном sweep'е известно только локальному `.sprint-state`; если машина умирает mid-sweep до commit'а promotion-маркеров, история sweep'а теряется
-* Retirement cost минимален: удалить `bootstrap/scripts/sprint.sh`, удалить `.sprint-state`, вернуться к ручному запуску `/feature <issue>` — нет schema migration, нет GitHub state-cleanup, нет модификации pipeline
+* A local `.sprint-state` file is needed for restart recovery. It is not a GitHub artifact, and it is a potential source of drift between the local cache and the canonical GitHub picture
+* Dependence on the JSON output format of the Claude Code CLI: if Anthropic changes the shape of the stream, `sprint.sh` breaks; parsing is a known point of fragility
+* Every ticket spawns a full Claude Code session, so there is cold-start overhead per ticket (token cost, latency of loading CLAUDE.md, rereading the context); 10 tickets = 10 cold starts
+* There is no GitHub-side audit trail: which tickets exactly were processed in a given sweep is known only to the local `.sprint-state`; if the machine dies mid-sweep before the promotion markers are committed, the history of the sweep is lost
+* Retirement cost is minimal: delete `bootstrap/scripts/sprint.sh`, delete `.sprint-state`, go back to running `/feature <issue>` by hand. There is no schema migration, no GitHub state cleanup, no pipeline modification
 
 ## Pros and Cons of the Options
 
-### Вариант A — Headless-step-per-call
+### Option A — Headless-step-per-call
 
-* Good, because стадии тривиально параллелизуемы между тикетами — можно гонять `plan` для тикета 1 одновременно с `implement` для тикета 2
-* Good, because failure scope сужается до одной стадии, не до одного тикета — fail в `qa` не теряет работу `plan` и `implement`
-* Bad, because state приходится реконструировать между вызовами — каждый `claude -p` стартует с пустым контекстом, а pipeline-стадии накапливают контекст внутри сессии (plan читается implement'ом, qa-report читается review'ем); реконструкция = дублирование логики `/feature` снаружи
-* Bad, because context window continuity теряется — `/feature` рассчитан на single-session orchestration; разрезание на стадии = переписывание контракта skill'а
-* Bad, because `/feature` не задокументирован как stage-resumable — нет API «выполни шаг 4 при условии что шаги 1-3 уже выполнены»; для headless-step-per-call этот API пришлось бы изобретать
+* Good, because stages are trivially parallelizable across tickets: `plan` for ticket 1 can run at the same time as `implement` for ticket 2
+* Good, because the failure scope narrows to one stage, not one ticket: a fail in `qa` does not lose the work of `plan` and `implement`
+* Bad, because state has to be reconstructed between calls: every `claude -p` starts with an empty context, while pipeline stages accumulate context within the session (implement reads the plan, review reads the qa report); reconstruction = duplicating the logic of `/feature` outside
+* Bad, because context window continuity is lost: `/feature` is designed for single-session orchestration; cutting it into stages = rewriting the skill's contract
+* Bad, because `/feature` is not documented as stage-resumable: there is no API "run step 4 given that steps 1-3 are already done"; for headless-step-per-call this API would have to be invented
 
-### Вариант B — `/sprint` slash-команда в одной живой сессии
+### Option B — `/sprint` slash command in one live session
 
-* Good, because нет нового артефакта снаружи Claude Code — single entry point, оператор не учит ещё один tool
-* Good, because оператор визуально остаётся в loop'е — видит прогресс в той же сессии, в которой запустил
-* Bad, because у одной живой сессии фиксированный context window — после нескольких тикетов окно заполняется и качество следующих решений деградирует, что напрямую нарушает driver «per-ticket isolation»
-* Bad, because контекст тикета N протекает в тикет N+1 — это не баг, это свойство single-session работы; нет способа «забыть» тикет, не убив сессию
-* Bad, because оператор не может вмешаться между тикетами без прерывания всей сессии — нет естественной точки checkpoint'а
+* Good, because there is no new artifact outside Claude Code: a single entry point, the operator does not learn yet another tool
+* Good, because the operator visually stays in the loop and sees the progress in the same session where they started it
+* Bad, because one live session has a fixed context window: after several tickets the window fills up and the quality of subsequent decisions degrades, which directly violates the driver "per-ticket isolation"
+* Bad, because the context of ticket N leaks into ticket N+1: this is not a bug, it is a property of single-session work; there is no way to "forget" a ticket without killing the session
+* Bad, because the operator cannot intervene between tickets without interrupting the whole session: there is no natural checkpoint
 
-### Вариант C — Orchestrator внутри `/feature`
+### Option C — Orchestrator inside `/feature`
 
-* Good, because нет новой command surface — `/feature` уже знают и оператор, и документация
-* Good, because нет нового артефакта (`sprint.sh`) для maintenance'а
-* Bad, because нарушает Принцип 2 — skill превращается из критика-оркестратора в executor'а, который сам решает, какие тикеты брать
-* Bad, because `/feature` сконтрактован как single-issue orchestrator — multi-issue режим меняет его контракт, что нарушает обратную совместимость для всех существующих сценариев вызова
-* Bad, because internal-loop в LLM-сессии воспроизводит ту же проблему, что Вариант B — context bleed между итерациями неизбежен, потому что они в одном context window
+* Good, because there is no new command surface: both the operator and the documentation already know `/feature`
+* Good, because there is no new artifact (`sprint.sh`) to maintain
+* Bad, because it violates Principle 2: the skill turns from a critic-orchestrator into an executor that decides by itself which tickets to take
+* Bad, because `/feature` is contracted as a single-issue orchestrator: a multi-issue mode changes its contract, which breaks backward compatibility for all existing call scenarios
+* Bad, because an internal loop in an LLM session reproduces the same problem as Option B: context bleed between iterations is inevitable because they share one context window
 
-### Вариант D — Внешний bash-процесс `bootstrap/scripts/sprint.sh` (выбран)
+### Option D — External bash process `bootstrap/scripts/sprint.sh` (chosen)
 
-* Good, because pipeline неизменён — одно место добавления (`bootstrap/scripts/sprint.sh`), zero touchpoints в `/feature` и стадиях
-* Good, because per-ticket isolation бесплатна — каждый `claude -p` это отдельный процесс с чистым контекстом
-* Good, because пост-верификация детерминирована — bash + `gh` API + `git` без единого LLM-токена; Принцип 3 удовлетворён
-* Good, because GitHub-readable — оператор открывает Projects board или `gh issue list` и видит реальное состояние без `sprint.sh`
-* Bad, because `.sprint-state` нужен для restart-recovery и существует только локально — рассинхронизация с GitHub возможна
-* Bad, because зависимость от формата `claude -p --output-format stream-json` — если Anthropic меняет схему, `sprint.sh` ломается тихо (нет валидации schema)
-* Bad, because cold-start overhead на каждый тикет — N тикетов = N полных загрузок CLAUDE.md/AGENTS.md/MCP
+* Good, because the pipeline is unchanged: one place of addition (`bootstrap/scripts/sprint.sh`), zero touchpoints in `/feature` and the stages
+* Good, because per-ticket isolation is free: every `claude -p` is a separate process with a clean context
+* Good, because post-verification is deterministic: bash + `gh` API + `git` without a single LLM token; Principle 3 is satisfied
+* Good, because it is GitHub-readable: the operator opens the Projects board or `gh issue list` and sees the real state without `sprint.sh`
+* Bad, because `.sprint-state` is needed for restart recovery and exists only locally: desynchronization with GitHub is possible
+* Bad, because of the dependence on the `claude -p --output-format stream-json` format: if Anthropic changes the schema, `sprint.sh` breaks silently (there is no schema validation)
+* Bad, because of the cold-start overhead per ticket: N tickets = N full loads of CLAUDE.md/AGENTS.md/MCP
 
 ## Confirmation
 
-Перед мерджем имплементации `sprint.sh`: dry-run против fixture sprint'а из 3 тикетов с заранее известными terminal-состояниями (один merged, один escalated, один failed). После прогона `sprint.sh --dry-run` пост-верификация должна совпасть с ожиданиями: для merged — закрытый PR с `Closes #N` в main; для escalated — issue с label `needs-human` и комментарием с reason; для failed — запись в `.sprint-state` с `state: failed` и текстом ошибки. Несовпадение хотя бы на одном тикете блокирует merge `sprint.sh` в main. Fixture хранится в `bootstrap/tests/fixtures/sprint-orchestrator/`.
+Before merging the `sprint.sh` implementation: a dry run against a fixture sprint of 3 tickets with terminal states known in advance (one merged, one escalated, one failed). After running `sprint.sh --dry-run`, post-verification must match the expectations: for merged, a closed PR with `Closes #N` in main; for escalated, an issue with the `needs-human` label and a comment with the reason; for failed, an entry in `.sprint-state` with `state: failed` and the error text. A mismatch on even one ticket blocks the merge of `sprint.sh` into main. The fixture is stored in `bootstrap/tests/fixtures/sprint-orchestrator/`.
 
 ## Re-visit Trigger
 
-Пересматривать решение когда выполнено хотя бы одно: (а) все Phase-0 conditions из эпика #44 закрыты И первый real sweep escalates более 30% тикетов в `needs-human` — это значит, что либо pipeline не справляется автономно, либо граница escalation выбрана не там, и контракт sprint orchestrator'а нужно перепроектировать; (б) формат JSON-вывода `claude -p` меняется (новые поля, удалённые поля, иной shape stream'а) — это инвалидирует парсинг в `sprint.sh` и требует либо переписывания парсера, либо смены подхода (например, на event-bus вместо stdout-парсинга). Порог 30% — двух-трёх кратный запас от ожидаемого baseline'а 5-10% (Принцип 8).
+Revisit the decision when at least one of these holds: (a) all Phase-0 conditions from epic #44 are closed AND the first real sweep escalates more than 30% of tickets to `needs-human`: this means that either the pipeline cannot cope autonomously or the escalation boundary is chosen in the wrong place, and the sprint orchestrator contract has to be redesigned; (b) the JSON output format of `claude -p` changes (new fields, removed fields, a different stream shape): this invalidates the parsing in `sprint.sh` and requires either rewriting the parser or changing the approach (for example, to an event bus instead of parsing stdout). The 30% threshold is a two- to threefold margin over the expected baseline of 5-10% (Principle 8).
 
 ## Links
 

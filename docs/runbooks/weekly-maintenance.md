@@ -1,66 +1,66 @@
-# Runbook: пятничная maintenance
+# Runbook: Friday maintenance
 
-## Раз в неделю (пятница вечером или в субботу)
+## Once a week (Friday evening or on Saturday)
 
 ### 1. Health check
 
-Команда запускается для каждого проекта, где включён MACH.
+Run the command for every project where MACH is enabled.
 ```bash
 ~/projects/mach/setup/harness verify --project ~/projects/<project>
 ```
 
-Она проверяет оба слоя. На машине это программы git, python3, jq, claude, gh, codex, node и вход в gh, claude и codex. В проекте это включённый плагин и строки в git exclude. Код выхода 0 значит, что всё готово, а код 5 значит, что не готов обязательный пункт. Причину и способ исправить отчёт пишет в разделах «Broken» и «Not done», которые при `output.language: ru` называются «Сломано» и «Не сделано». Разбираемся сразу, не откладывая.
+It checks both layers. On the machine these are the programs git, python3, jq, claude, gh, codex, node and the login to gh, claude and codex. In the project these are the enabled plugin and the lines in git exclude. Exit code 0 means everything is ready, and code 5 means a mandatory item is not ready. The report gives the cause and the way to fix it in the sections "Broken" and "Not done", which with `output.language: ru` are called «Сломано» and «Не сделано». Deal with it right away, do not put it off.
 
-Службы Mac mini setup не проверяет, поэтому их смотрим отдельно.
+Setup does not check the Mac mini services, so look at them separately.
 ```bash
 launchctl list | grep -iE 'tmux|plex|transmission|caffeinate'
 ```
 
 ### 2. Backlog grooming
 
-В активных проектах:
+In active projects:
 ```bash
 cd ~/projects/<project>
 claude
-# внутри Claude, в проекте с включённым плагином MACH:
+# inside Claude, in a project with the MACH plugin enabled:
 /mach:backlog-review
 ```
 
-Роль `backlog-groomer` предложит разбор: дубли, приоритеты, устаревшие задачи. Выполняются только те команды, которые ты одобрил.
+The `backlog-groomer` role will propose a grooming: duplicates, priorities, stale tasks. Only the commands you approved are executed.
 
 ### 3. Project health
 
-В каждом активном репо:
+In every active repo:
 ```
 /mach:project-health
 ```
 
-Отчёт приходит в чат. Проверь пороги:
+The report arrives in the chat. Check the thresholds:
 - Review cycle time P90 < 48h
 - Open issues P90 age < 60 days
 - Open ADRs < 3
 
-Выше — красный флаг. Открой issue «housekeeping: address backlog staleness».
+Above that is a red flag. Open an issue "housekeeping: address backlog staleness".
 
 ### 4. Dependency updates
 
-По каждому репо:
+For every repo:
 ```bash
 gh api repos/{owner}/{repo}/dependabot/alerts \
     --jq '.[] | {severity: .security_advisory.severity, package: .dependency.package.name}'
 ```
 
-HIGH/CRITICAL → action той же недели.
+HIGH/CRITICAL → action the same week.
 
 ### 5. Claude Code / Codex updates
 
 ```bash
-# версия Claude Code на машине и версия, закреплённая в CI
+# the Claude Code version on the machine and the version pinned in CI
 claude --version
 grep -o 'claude-code@[0-9.]*' ~/projects/mach/.github/workflows/ci.yml
 ```
 
-Если на машине версия новее закреплённой, прогони в клоне MACH `claude plugin validate plugin --strict` и тесты из `AGENTS.md`. Новая версия Claude Code уже ломала харнесс, когда 2.1.289 запретила имена плагинов на `claude-` (ADR-0034). Если всё зелёное, подними версию в `ci.yml` отдельным PR `chore(ci): pin Claude Code <версия>`. Если красное, заведи issue с выводом проверки. Пока его не закрыли, плагин на этой версии может работать неправильно, и на остальных машинах Claude Code лучше не обновлять.
+If the version on the machine is newer than the pinned one, run `claude plugin validate plugin --strict` and the tests from `AGENTS.md` in a MACH clone. A new Claude Code version has already broken the harness once, when 2.1.289 forbade plugin names starting with `claude-` (ADR-0034). If everything is green, raise the version in `ci.yml` in a separate PR `chore(ci): pin Claude Code <version>`. If it is red, open an issue with the output of the check. Until it is closed, the plugin may work incorrectly on this version, and it is better not to update Claude Code on the other machines.
 
 ```bash
 # Codex
@@ -77,7 +77,7 @@ mise upgrade
 softwareupdate -l
 ```
 
-Если есть обновления — аккуратно через GUI (не через SSH при критичной сессии).
+If there are updates, install them carefully through the GUI (not over SSH during a critical session).
 
 ### 7. Disk space check
 
@@ -86,20 +86,20 @@ df -h /
 du -sh ~/Movies ~/Downloads ~/.npm 2>/dev/null
 ```
 
-Plex и Transmission могут незаметно съесть диск.
+Plex and Transmission can quietly eat up the disk.
 
 ### 8. Backup verification
 
-- [ ] age private key забэкаплен в Apple Passwords / Notes
-- [ ] iCloud Keychain синкает (проверь с другой Apple-устройства)
-- [ ] Все важные репо запушены на origin
+- [ ] age private key is backed up in Apple Passwords / Notes
+- [ ] iCloud Keychain is syncing (check from another Apple device)
+- [ ] All important repos are pushed to origin
 
-### 9. Retrospection (опционально)
+### 9. Retrospection (optional)
 
-В `~/notes/weekly-YYYY-WW.md`:
-- Что сработало
-- Что не сработало
-- Что попробую в следующую неделю
+In `~/notes/weekly-YYYY-WW.md`:
+- What worked
+- What did not work
+- What I will try next week
 
-Можно попросить Claude собрать скелет:
-> Опираясь на git log за неделю по всем репо в ~/projects/, составь ретроспективу в ~/notes/weekly-YYYY-WW.md.
+You can ask Claude to put together a skeleton:
+> Based on the git log for the week across all repos in ~/projects/, write a retrospective in ~/notes/weekly-YYYY-WW.md.

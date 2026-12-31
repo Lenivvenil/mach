@@ -19,7 +19,7 @@ same BC. The paper analysis in repo-root `plan.md` confirms clean cleavage on
 both proposed boundaries.
 
 The decision is architecturally significant per
-`docs/principles.md#что-значит-архитектурно-значимо`: it changes a
+`docs/principles.md#what-architecturally-significant-means-the-adr-trigger`: it changes a
 cross-aggregate boundary inside a bounded context — i.e., the contract between
 sub-domains documented in `docs/domain/`. The change is documentation-only
 (this is a meta-repository), but the boundary it draws is binding for all
@@ -374,10 +374,10 @@ Re-open this decision when **any one** is true:
 * `docs/domain/vocabulary.md` — entries for `FeatureRun`, `Advisor`,
   `Two-voice Review`, `two_voice_state`, `ReviewArtifact` — sources for
   the boundary clarity arguments above.
-* `docs/principles.md#4-знание-живёт-в-репо-в-репо-или-нигде` — Principle 4 (knowledge in tools,
+* `docs/principles.md#4-knowledge-lives-in-the-repo-in-the-repo-or-nowhere` — Principle 4 (knowledge in tools,
   not memory): naming the modeled concepts in the ubiquitous language is
   a discipline this principle demands.
-* `docs/principles.md#что-значит-архитектурно-значимо` — BC boundary /
+* `docs/principles.md#what-architecturally-significant-means-the-adr-trigger` — BC boundary /
   cross-context contract trigger.
 * Repo-root `plan.md` — paper analysis confirming clean cleavage on both
   proposed boundaries.

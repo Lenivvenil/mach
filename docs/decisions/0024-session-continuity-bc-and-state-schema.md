@@ -9,7 +9,7 @@
 
 ## Context and Problem Statement
 
-Principle 9 (`docs/principles.md#9-перехват--контракт`) requires that an
+Principle 9 (`docs/principles.md#9-takeover-is-a-contract`) requires that an
 operator (or fresh agent) can open the repo after an LLM session ends and
 resume meaningful work within five minutes — the "Human Resume Test". Today
 this is impossible: there is no `STATE.md`, no structured session-log, and
@@ -19,7 +19,7 @@ concern — what survives between sessions — that does not belong inside any
 existing aggregate of bounded context `claude-mini-pipeline`.
 
 The decision is architecturally significant per
-`docs/principles.md#что-значит-архитектурно-значимо`: four triggers fire at
+`docs/principles.md#what-architecturally-significant-means-the-adr-trigger`: four triggers fire at
 once — (1) a new bounded-context boundary, (2) a cross-BC contract
 (`active_feature_run_id` reference into `claude-mini-pipeline`), (3) a data
 model (`STATE.md` 9-field schema) that becomes hard to change once
@@ -476,14 +476,14 @@ Re-open this decision when **any one** is true:
   cross-aggregate communication pattern at cross-BC scope (sub-decision
   3).
 * `docs/decisions/0021-adopt-nine-principle-hardened-revision.md` — Principle 9 hand-off contract ADR; this BC exists to materialise the continuity obligation Principle 9 mandates. Note: ADR-0021 is currently `proposed`, not `accepted`; the binding authority is `docs/principles.md#9` directly, which is in force regardless of ADR-0021's status.
-* `docs/principles.md#9-перехват--контракт` — Principle 9, the hand-off
+* `docs/principles.md#9-takeover-is-a-contract` — Principle 9, the hand-off
   contract this BC exists to satisfy.
-* `docs/principles.md#8-антихрупкость-по-домену-запас-2-3-не-1000` —
+* `docs/principles.md#8-antifragility-by-domain-a-2-3x-margin-not-1000x` —
   Principle 8, the basis for choosing document model over event-sourcing
   (sub-decision 2).
-* `docs/principles.md#3-сначала-детерминированный-тулинг-потом-может-быть-агент` —
+* `docs/principles.md#3-deterministic-tooling-first-then-maybe-an-agent` —
   Principle 3, the basis for `plan-lint.sh` being bash/grep, not LLM.
-* `docs/principles.md#что-значит-архитектурно-значимо` — four
+* `docs/principles.md#what-architecturally-significant-means-the-adr-trigger` — four
   architectural-significance triggers, all four firing for this
   decision.
 * `docs/domain/continuity-discovery.md` — `domain-researcher` discovery

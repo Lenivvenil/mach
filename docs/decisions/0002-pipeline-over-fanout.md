@@ -8,76 +8,76 @@
 
 ## Context and Problem Statement
 
-Ранний multi-agent guide предлагал fan-out feature-работы на субагентов (`planner`, `coder`, `tester`) с шаринг контекста через compressed briefs. Опыт и Anthropic-исследования (advisor launch, April 9 2026) показали, что fan-out для содержательного кода даёт локально правильный, глобально неадекватный результат из-за lossy brief. Нужно решение, которое сохраняет context integrity при содержательных задачах.
+The early multi-agent guide proposed fanning feature work out to subagents (`planner`, `coder`, `tester`), sharing context through compressed briefs. Experience and Anthropic research (advisor launch, April 9 2026) showed that for substantive code fan-out gives a locally correct, globally inadequate result because of the lossy brief. We need a solution that preserves context integrity on substantive tasks.
 
 ## Decision Drivers
 
-* Context non-fungibility: тысяча micro-decisions, которые накапливает main loop (файлы в соседних пакетах, стиль, дохлые ветки), не передаётся в абзац brief'а.
-* SWE-bench Multilingual: advisor даёт +2.7 pp, fan-out на сложных задачах — регресс (Anthropic blog, April 9 2026).
-* Single-author responsibility: три автора внутри одного feature-а размывают ответственность за код.
-* Weekly Opus cap на Claude Max: fan-out требует много Opus-инференсов для каждого субагента.
+* Context non-fungibility: the thousand micro-decisions that the main loop accumulates (files in neighbouring packages, style, dead branches) cannot be passed on in a one-paragraph brief.
+* SWE-bench Multilingual: advisor gives +2.7 pp, fan-out on complex tasks is a regression (Anthropic blog, April 9 2026).
+* Single-author responsibility: three authors inside one feature blur responsibility for the code.
+* Weekly Opus cap on Claude Max: fan-out requires many Opus inferences for each subagent.
 
 ## Considered Options
 
-* **Option A: Сохранить fan-out.** Три субагента на feature, каждый в своём контексте. Координация через shared plan.
-* **Option B: Pipeline с одним автором + advisor + read-only critics.** Linear sequence `/plan → /adr? → /implement → /review → /codex-review`. Subagents только read-only критики, вызываемые точечно.
-* **Option C: Гибрид: pipeline для feature, fan-out для refactor/rename.** Формализованное правило когда можно fan-out.
+* **Option A: Keep fan-out.** Three subagents per feature, each in its own context. Coordination through a shared plan.
+* **Option B: Pipeline with a single author + advisor + read-only critics.** Linear sequence `/plan → /adr? → /implement → /review → /codex-review`. Subagents are only read-only critics, invoked selectively.
+* **Option C: Hybrid: pipeline for features, fan-out for refactor/rename.** A formalised rule for when fan-out is allowed.
 
 ## Decision Outcome
 
-Chosen option: **Option C**, потому что (B) как дефолт + (A) как узкое исключение покрывают всю реальную нагрузку без потери context integrity там, где это важно. `docs/principles.md` запрещает fan-out для feature-работы; `CLAUDE.md` явно перечисляет разрешённые случаи (rename в 200 файлах, migration 50 импортов, шаблонизация тестов из схемы). Каждый fan-out — осознанное исключение, а не default.
+Chosen option: **Option C**, because (B) as the default + (A) as a narrow exception cover the whole real workload without losing context integrity where it matters. `docs/principles.md` forbids fan-out for feature work; `CLAUDE.md` explicitly lists the allowed cases (a rename across 200 files, a migration of 50 imports, templating tests from a schema). Every fan-out is a deliberate exception, not the default.
 
 ### Positive Consequences
 
-* Один автор на feature = один ответственный.
-* Advisor делегирует «думать глубже» без потери контекста (server-side sub-inference).
-* Opus-токены тратятся по ~2-3k на задачу вместо 200k — расход на weekly cap падает 10-50×.
-* Критики специализируются и read-only — снижение риска «агент-коллега всё поломал».
+* One author per feature = one person responsible.
+* The advisor delegates "think deeper" without losing context (server-side sub-inference).
+* Opus tokens are spent at ~2-3k per task instead of 200k — consumption against the weekly cap drops 10-50×.
+* Critics are specialised and read-only — lower risk of "an agent colleague broke everything".
 
 ### Negative Consequences
 
-* Теряется кажущийся parallelism — задача идёт линейно.
-* Invocation overhead на slash commands — стадии нельзя «проскочить».
-* Требуется дисциплина: импульс «давай быстро subagent напишет боковой модуль» подавляется.
-* Fan-out правила (что embarrassingly-parallel, что нет) требуют суждения — есть риск злоупотребления.
+* The apparent parallelism is lost — a task runs linearly.
+* Invocation overhead on slash commands — stages cannot be "skipped through".
+* Discipline is required: the impulse "let a subagent quickly write a side module" is suppressed.
+* The fan-out rules (what is embarrassingly parallel and what is not) require judgement — there is a risk of abuse.
 
 ## Pros and Cons of the Options
 
 ### Option A: Pure fan-out
 
-* Good, потому что воспринимаемый parallelism.
-* Good, потому что меньше master-agent burn на тривиальных частях.
-* Bad, потому что lossy brief → globally incoherent code.
-* Bad, потому что три раза Opus context window вместо одного → дороже.
-* Bad, потому что размытая ответственность в PR.
+* Good, because of the perceived parallelism.
+* Good, because there is less master-agent burn on trivial parts.
+* Bad, because lossy brief → globally incoherent code.
+* Bad, because three Opus context windows instead of one → more expensive.
+* Bad, because responsibility in the PR is blurred.
 
 ### Option B: Pure pipeline
 
-* Good, полное context preservation.
-* Good, детерминированная последовательность — легко аудировать.
-* Bad, реально embarrassingly-parallel задачи (rename, migration) становятся медленными.
-* Bad, недогружает возможность Claude Code работать с Task tool.
+* Good, full context preservation.
+* Good, a deterministic sequence — easy to audit.
+* Bad, tasks that really are embarrassingly parallel (rename, migration) become slow.
+* Bad, underuses Claude Code's ability to work with the Task tool.
 
 ### Option C: Hybrid (chosen)
 
-* Good, покрывает оба типа нагрузки корректным методом.
-* Good, правило «когда fan-out» документировано и проверяемо.
-* Bad, требует суждения на границе; потенциально слабое место.
-* Bad, удваивает объём документации (два runbook'а вместо одного).
+* Good, covers both types of workload with the correct method.
+* Good, the "when to fan out" rule is documented and verifiable.
+* Bad, requires judgement at the boundary; a potential weak spot.
+* Bad, doubles the amount of documentation (two runbooks instead of one).
 
 ## Confirmation
 
-Критерий: за 30 дней реальной работы в проекте количество fan-out случаев ≤ 10% от общего числа feature-задач, и каждый fan-out сопровождается комментарием в plan.md почему он допустим. Ревью через `/project-health` раз в неделю.
+Criterion: over 30 days of real work in the project, the number of fan-out cases is ≤ 10% of all feature tasks, and every fan-out comes with a comment in plan.md on why it is allowed. Reviewed through `/project-health` once a week.
 
 ## Re-visit Trigger
 
-* Anthropic выпускает официальный multi-agent primitive с guaranteed context preservation (например, shared session state между субагентами).
-* Метрика показывает регулярное нарушение (>20% задач идут fan-out'ом) — значит правило непрактично.
-* Введение команды >3 человек — тогда parallelism по людям заменяет parallelism по агентам.
+* Anthropic releases an official multi-agent primitive with guaranteed context preservation (for example, shared session state between subagents).
+* The metric shows regular violations (>20% of tasks go through fan-out) — that means the rule is impractical.
+* A team of >3 people is introduced — then parallelism across people replaces parallelism across agents.
 
 ## Links
 
-* `0003-sonnet-main-opus-advisor.md` — как именно advisor встраивается в pipeline
-* `0007-read-only-critic-agents.md` — почему агенты read-only
-* `../runbooks/feature-pipeline.md` — практический ход pipeline
+* `0003-sonnet-main-opus-advisor.md` — how exactly the advisor fits into the pipeline
+* `0007-read-only-critic-agents.md` — why agents are read-only
+* `../runbooks/feature-pipeline.md` — the pipeline in practice
 * Anthropic advisor launch blog, April 9 2026

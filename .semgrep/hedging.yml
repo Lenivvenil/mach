@@ -1,14 +1,14 @@
 rules:
-  # Principle 1: «размытость — нарушение»
+  # Principle 1: "Vagueness is a violation"
   # Banned hedging words in pipeline artifacts (plan.md, STATE.md, ADR files).
   # To suppress a false positive: add <!-- nosemgrep: hedging-banned-terms --> on the same line.
 
   - id: hedging-banned-terms
     pattern-regex: '\b(maybe|possibly|could|might|perhaps)\b'
     message: |
-      Hedging language detected (Principle 1: «размытость — нарушение»).
+      Hedging language detected (Principle 1: "Vagueness is a violation").
       Replace with a concrete assertion, or state the branching condition explicitly:
-        «when X then Y, when Z then W».
+        "when X then Y, when Z then W".
       To suppress a legitimate use: add  <!-- nosemgrep: hedging-banned-terms -->  on the same line.
     languages: [generic]
     severity: ERROR

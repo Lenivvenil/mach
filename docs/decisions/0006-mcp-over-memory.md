@@ -7,48 +7,48 @@
 
 ## Context and Problem Statement
 
-У Claude есть memory-система с cross-session summaries. Есть также MCP-серверы, читающие актуальные артефакты (GitHub Issues, репо-файлы через Serena). Два источника контекста конкурируют — как понять какой источник истины.
+Claude has a memory system with cross-session summaries. There are also MCP servers that read current artifacts (GitHub Issues, repo files via Serena). Two sources of context compete — how do we know which one is the source of truth.
 
 ## Decision Drivers
 
-* Memory может отставать (периодическая генерация), MCP всегда live.
-* Memory компрессирует; компрессия лосси.
-* Четвёртая директива: "knowledge в инструментах, не в памяти".
-* Новая сессия (особенно другого оператора) memory не имеет — только инструменты.
+* Memory can lag (periodic generation), MCP is always live.
+* Memory compresses; the compression is lossy.
+* Fourth directive: "knowledge in tools, not in memory".
+* A new session (especially another operator's) has no memory — only tools.
 
 ## Considered Options
 
-* **Option A: Memory как primary, MCP как fallback.** Быстрый старт сессии, но stale-risk.
-* **Option B: MCP как primary, memory — кэш "что говорит сам пользователь о себе".**
-* **Option C: Disable memory для этого проекта.** Чистота инварианта.
+* **Option A: Memory as primary, MCP as fallback.** Fast session start, but stale risk.
+* **Option B: MCP as primary, memory as a cache of "what the user says about themselves".**
+* **Option C: Disable memory for this project.** Purity of the invariant.
 
 ## Decision Outcome
 
-Chosen option: **Option B**. Memory остаётся включённой — она полезна для запоминания предпочтений оператора (не-репо фактов: как зовут, где работает, как любит форматировать). Memory не используется как источник истины про проект: ADR, issues, plans всегда читаются через tools. Option C (отключить memory) отказывает в полезной cross-project информации.
+Chosen option: **Option B**. Memory stays enabled — it is useful for remembering the operator's preferences (non-repo facts: their name, where they work, how they like things formatted). Memory is not used as a source of truth about the project: ADRs, issues and plans are always read through tools. Option C (disable memory) gives up useful cross-project information.
 
-Материально: `CLAUDE.md` проекта начинается с фразы «Этот файл — карта, а не территория. Перечитывай при старте сессии; не кешируй в memory.» Это инструкция Claude не делать из чтения CLAUDE.md summary в memory — он перечитывается каждый раз.
+In concrete terms: the project's `CLAUDE.md` starts with the phrase "This file is a map, not the territory. Reread it at session start; do not cache it in memory." This instructs Claude not to turn a reading of CLAUDE.md into a summary in memory — it is reread every time.
 
 ### Positive Consequences
 
-* Новая сессия (свежий контекст) получает актуальную картину из MCP.
-* Другой оператор открывает репо без дисадвантажа (memory-то Venil'а, не его).
-* Stale-risk минимизирован.
+* A new session (fresh context) gets the current picture from MCP.
+* Another operator opens the repo without a disadvantage (the memory is Venil's, not theirs).
+* Stale risk is minimised.
 
 ### Negative Consequences
 
-* Накладные расходы: каждая сессия тратит первые tool calls на чтение state (issues, ADR, plans).
-* Memory всё ещё может заводить Claude на стереотипы ("ты обычно делаешь X") — требуется явное подавление в CLAUDE.md.
+* Overhead: every session spends its first tool calls on reading state (issues, ADRs, plans).
+* Memory can still lead Claude into stereotypes ("you usually do X") — explicit suppression in CLAUDE.md is required.
 
 ## Confirmation
 
-Тест: новый оператор (или вы сами через HTTPs на чужой машине) открывает репо и за час без чата восстанавливает "что сделано, что в работе, какие решения приняты". Если пришлось спросить Venil'а — инвариант сломан, memory-тяжесть просочилась.
+Test: a new operator (or you yourself over HTTPs on someone else's machine) opens the repo and within an hour, without chat, reconstructs "what is done, what is in progress, which decisions are accepted". If they had to ask Venil, the invariant is broken and memory dependence has leaked in.
 
 ## Re-visit Trigger
 
-* Claude Code получает project-scoped memory, которая живёт в репо как артефакт (не в облаке Anthropic).
-* Выяснится, что MCP-latency делает старт сессии неприемлемо медленным.
+* Claude Code gets project-scoped memory that lives in the repo as an artifact (not in the Anthropic cloud).
+* It turns out that MCP latency makes session start unacceptably slow.
 
 ## Links
 
-* `../architecture/overview.md` — где MCP stand in архитектуре
+* `../architecture/overview.md` — where MCP stands in the architecture
 * `CLAUDE.md#source-of-truth`

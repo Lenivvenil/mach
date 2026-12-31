@@ -7,62 +7,62 @@
 
 ## Context and Problem Statement
 
-Четвёртая директива `docs/principles.md` — «автоматизировать только низкорискованное». Commit в main-ветку с неправильным сообщением или без issue-ref — высокорисковое событие: портит traceability, ломает release-please/changelog, затрудняет archaeology через 6 месяцев. Нужен механизм, который не может быть обойдён случайно.
+The fourth directive of `docs/principles.md` is "automate only low-risk". A commit to the main branch with a wrong message or without an issue ref is a high-risk event: it damages traceability, breaks release-please/changelog, and makes archaeology harder 6 months later. We need a mechanism that cannot be bypassed by accident.
 
 ## Decision Drivers
 
-* Human memory ненадёжен под давлением — люди забывают добавить `#NNN` когда спешат.
-* Claude под `autoMode` будет коммитить то, что ему даёт человек; если человек не следил — plain bad commit.
-* Детерминированность важнее интеллекта: «коммит соответствует CC-regex» — да/нет, не интерпретация.
-* Smoke-test показал ложно-положительный pass (PreToolUse hook с тильдой в path не выполнялся, но Claude не коммитил плохого) — значит нужна проверка с заведомо плохим input'ом.
+* Human memory is unreliable under pressure — people forget to add `#NNN` when they are in a hurry.
+* Claude under `autoMode` will commit whatever the human gives it; if the human was not watching — a plain bad commit.
+* Determinism matters more than intelligence: "the commit matches the CC regex" is yes/no, not an interpretation.
+* The smoke test showed a false-positive pass (the PreToolUse hook with a tilde in the path did not run, but Claude did not commit anything bad) — so a check with a deliberately bad input is needed.
 
 ## Considered Options
 
-* **Option A: Полагаться на Claude следовать `CLAUDE.md` без enforcement.** Доверие к instruction-following.
-* **Option B: PreToolUse hook на matcher `Bash`, проверяющий каждый `git commit`.** Jetisoning bad commit возвратом `{"hookSpecificOutput": {"permissionDecision": "deny"}}`.
-* **Option C: Git-level `commit-msg` hook через `core.hooksPath`.** Работает и при прямом `git commit` из терминала минуя Claude.
-* **Option D: Оба: B + C.** Двойная защита.
+* **Option A: Rely on Claude to follow `CLAUDE.md` without enforcement.** Trust in instruction-following.
+* **Option B: PreToolUse hook on the `Bash` matcher that checks every `git commit`.** Jettisoning a bad commit by returning `{"hookSpecificOutput": {"permissionDecision": "deny"}}`.
+* **Option C: Git-level `commit-msg` hook via `core.hooksPath`.** Also works for a direct `git commit` from the terminal that bypasses Claude.
+* **Option D: Both: B + C.** Double protection.
 
 ## Decision Outcome
 
-Chosen option: **Option B как phase 1, Option D как target state**. PreToolUse hook (B) закрывает 95% случаев — коммиты идут через Claude. Git-level hook (C) добавляется после того, как workflow стабилизирован — он более инвазивный (требует `core.hooksPath` на каждом репо) и может мешать неожиданно. Option A отклонён: smoke-test показал, что Claude корректно писал хорошие commits не из-за CLAUDE.md, а из-за случайности. Без enforcement ложно-положительный вывод неизбежен.
+Chosen option: **Option B as phase 1, Option D as target state**. The PreToolUse hook (B) covers 95% of cases — commits go through Claude. The git-level hook (C) is added after the workflow has stabilised — it is more invasive (requires `core.hooksPath` in every repo) and may interfere in unexpected ways. Option A is rejected: the smoke test showed that Claude wrote good commits correctly not because of CLAUDE.md but by chance. Without enforcement a false-positive conclusion is inevitable.
 
-Критично: **path в settings.json должен быть абсолютным** (`/Users/venil/.claude/hooks/pre-commit-governance.sh`), не с тильдой. Claude Code передаёт `command` напрямую exec, без shell expansion — тильда остаётся literal и hook молча фейлится (exit 0 без блокировки).
+Critical: **the path in settings.json must be absolute** (`/Users/venil/.claude/hooks/pre-commit-governance.sh`), not with a tilde. Claude Code passes `command` directly to exec, without shell expansion — the tilde stays literal and the hook fails silently (exit 0 without blocking).
 
 ### Positive Consequences
 
-* Плохой commit через Claude детерминированно блокируется.
-* Правила (CC prefix, issue-ref, ADR-ref) видны в одном файле — легко аудировать.
-* `disableBypassPermissionsMode=true` не позволяет даже `--dangerously-skip-permissions` обойти.
+* A bad commit through Claude is blocked deterministically.
+* The rules (CC prefix, issue-ref, ADR-ref) are visible in one file — easy to audit.
+* `disableBypassPermissionsMode=true` does not allow a bypass even with `--dangerously-skip-permissions`.
 
 ### Negative Consequences
 
-* Не покрывает direct `git commit` из терминала — известный gap до phase 2 (C).
-* Ложно-положительные: редкие валидные коммиты (например, urgent hotfix без issue) блокируются. Escape valve — временно закомментировать hook.
-* Отладка сложнее: если hook сломан, Claude в logs видит `exit 2` без stderr к пользователю напрямую.
-* Диагностика требует ручного smoke-test с плохим input'ом — нельзя доверять happy path verification.
+* Does not cover a direct `git commit` from the terminal — a known gap until phase 2 (C).
+* False positives: rare valid commits (for example, an urgent hotfix without an issue) are blocked. Escape valve — temporarily comment out the hook.
+* Debugging is harder: if the hook is broken, Claude sees `exit 2` in the logs without stderr going directly to the user.
+* Diagnosis requires a manual smoke test with a bad input — happy path verification cannot be trusted.
 
 ## Confirmation
 
-Smoke-test с заведомо плохим input'ом:
+Smoke test with a deliberately bad input:
 
 \`\`\`bash
 echo '{"tool_input":{"command":"git commit -m \"bad msg\""},"cwd":"'"$PWD"'"}' \
   | /Users/venil/.claude/hooks/pre-commit-governance.sh; echo "exit=$?"
-# exit=2 — hook рабочий
-# exit=0 — hook сломан
+# exit=2 — hook works
+# exit=0 — hook is broken
 \`\`\`
 
-Добавлено как check в `mini-health` script. Запускается раз в неделю как часть `/project-health`.
+Added as a check to the `mini-health` script. Runs once a week as part of `/project-health`.
 
 ## Re-visit Trigger
 
-* Claude Code получает native governance (commit-templates, validation rules в `settings.json`). Тогда hook становится fallback.
-* Количество ложно-положительных блокировок > 2-3 на 100 коммитов — правила слишком жёсткие.
-* Выход на командную работу >1 человек — phase 2 (D) становится обязательным для защиты от не-Claude коммитов.
+* Claude Code gets native governance (commit-templates, validation rules in `settings.json`). Then the hook becomes a fallback.
+* The number of false-positive blocks is > 2-3 per 100 commits — the rules are too strict.
+* A move to team work with >1 person — phase 2 (D) becomes mandatory to protect against non-Claude commits.
 
 ## Links
 
-* Hook код: `bootstrap/hooks/pre-commit-governance.sh`
-* Diagnostics: `mini-enterprise-workflow-state.md §5.1` (tilde expansion gotcha из project knowledge)
+* Hook code: `bootstrap/hooks/pre-commit-governance.sh`
+* Diagnostics: `mini-enterprise-workflow-state.md §5.1` (tilde expansion gotcha from project knowledge)
 * `../principles.md#definition-of-done`

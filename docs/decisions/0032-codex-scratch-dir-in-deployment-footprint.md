@@ -8,75 +8,75 @@
 
 ## Context and Problem Statement
 
-ADR-0031 п. 3 закрывает перечень записей развёртывания вне проекта. Слой машины `setup/harness` проверяет Codex двумя командами: `codex --version` и `codex login status`. Codex 0.157.0 уже на `codex --version` создаёт каталог `~/.codex/tmp/arg0/codex-arg0<случайный суффикс>/` с файлом `.lock`. После прогона приёмки, где слой машины вызвал обе команды, там же остались симлинки `apply_patch`, `applypatch`, `codex-execve-wrapper` на бинарник Codex. Приёмочный тест с голым Claude поэтому падает на пункте «вне `~/.claude` ничего не изменилось». Каталога нет в перечне п. 3, а проверить вход в Codex без настоящего `~/.codex` нельзя.
+ADR-0031 §3 closes the list of deployment writes outside the project. The machine layer of `setup/harness` checks Codex with two commands: `codex --version` and `codex login status`. Codex 0.157.0 creates the directory `~/.codex/tmp/arg0/codex-arg0<random suffix>/` with a `.lock` file already on `codex --version`. After an acceptance run where the machine layer called both commands, the symlinks `apply_patch`, `applypatch`, `codex-execve-wrapper` to the Codex binary were also left there. The acceptance test with a bare Claude therefore fails on the item "nothing changed outside `~/.claude`". The directory is not in the list of §3, and the Codex login cannot be checked without the real `~/.codex`.
 
 ## Decision Drivers
 
-* Закрытый перечень остаётся закрытым. Каждый путь в нём назван и проверяется тестом.
-* Проверка готовности второго мнения. Слой машины сообщает, что Codex установлен и в него выполнен вход, до первой задачи, а не в середине ревью.
-* Конфиг и ключи Codex не трогаются. `~/.codex/config.toml` и `~/.codex/auth.json` остаются вне разрешения.
-* След не копится. Разрешённая запись не растёт от числа запусков.
+* The closed list stays closed. Every path in it is named and checked by a test.
+* Checking that the second opinion is ready. The machine layer reports that Codex is installed and logged in before the first task, not in the middle of a review.
+* The Codex config and keys are not touched. `~/.codex/config.toml` and `~/.codex/auth.json` stay outside the permission.
+* The footprint does not accumulate. The permitted write does not grow with the number of runs.
 
 ## Considered Options
 
-* **Option A.** Дописать в перечень п. 3 один путь `~/.codex/tmp/arg0/`, рабочий каталог самого Codex.
-* **Option B.** Не запускать Codex при развёртывании. Вход в Codex становится ручным пунктом `needs-manual` без проверки.
-* **Option C.** Общее исключение. Рабочее состояние любой программы, которую проверяет слой машины, не считается записью развёртывания.
+* **Option A.** Add one path to the list of §3, `~/.codex/tmp/arg0/`, the working directory of Codex itself.
+* **Option B.** Do not run Codex during deployment. The Codex login becomes a manual `needs-manual` item without a check.
+* **Option C.** A general exception. The working state of any program that the machine layer checks does not count as a deployment write.
 
 ## Decision Outcome
 
-Chosen option: **Option A**, because он сохраняет и закрытость перечня, и проверку входа. Каталог принадлежит самому Codex. Три запуска `codex --version` подряд в пустом `$HOME` оставляют один каталог `arg0`, прежний Codex заменяет сам, так что след не растёт. На машине владельца такой каталог уже есть. Option B теряет раннее сообщение о неготовом Codex, и урезанный режим ADR-0031 п. 5 обнаруживается только при первом ревью. Option C открывает перечень для любой будущей программы без названного пути, и тест перестаёт ловить утечку. Решение опирается на `docs/principles.md §5`: граница держится на закрытом перечне, а не на доверии к программам.
+Chosen option: **Option A**, because it preserves both the closedness of the list and the login check. The directory belongs to Codex itself. Three runs of `codex --version` in a row in an empty `$HOME` leave one `arg0` directory, Codex replaces the previous one itself, so the footprint does not grow. The owner's machine already has such a directory. Option B loses the early message about an unready Codex, and the reduced mode of ADR-0031 §5 is discovered only at the first review. Option C opens the list for any future program without a named path, and the test stops catching a leak. The decision rests on `docs/principles.md §5`: the boundary is held by a closed list, not by trust in programs.
 
-Уточнение п. 3 ADR-0031. К перечню добавляется пункт:
+Clarification of ADR-0031 §3. An item is added to the list:
 
-* рабочий каталог Codex `~/.codex/tmp/arg0/`, который создают проверки Codex слоя машины, если Codex включён в конфиге.
+* the Codex working directory `~/.codex/tmp/arg0/`, which the machine layer's Codex checks create, if Codex is enabled in the config.
 
 ### Positive Consequences
 
-* Приёмочный тест снова строгий. Вне `~/.claude` он пропускает один названный путь, а любая другая запись, в том числе в `~/.codex`, валит его.
-* Слой машины по-прежнему проверяет вход в Codex.
+* The acceptance test is strict again. Outside `~/.claude` it lets one named path through, and any other write, including one in `~/.codex`, fails it.
+* The machine layer still checks the Codex login.
 
 ### Negative Consequences
 
-* Нулевого следа вне `~/.claude` снова нет. Каталог `arg0` появляется на машине, где Codex раньше не запускали.
-* Разрешение держится на поведении Codex 0.157.0. Если Codex начнёт копить каталоги или писать в другое место, тест упадёт, и понадобится новое решение.
-* Тест сверяет путь по префиксу и не проверяет содержимое каталога.
+* There is again no zero footprint outside `~/.claude`. The `arg0` directory appears on a machine where Codex has not been run before.
+* The permission rests on the behaviour of Codex 0.157.0. If Codex starts accumulating directories or writing to another place, the test will fail, and a new decision will be needed.
+* The test compares the path by prefix and does not check the contents of the directory.
 
 ## Pros and Cons of the Options
 
 ### Option A
 
-* Good, because перечень остаётся закрытым, путь один и назван.
-* Good, because проверка входа в Codex сохраняется.
-* Bad, because в `$HOME` появляется запись вне `~/.claude`.
-* Bad, because разрешение привязано к поведению одной версии Codex.
+* Good, because the list stays closed, there is one path and it is named.
+* Good, because the Codex login check is preserved.
+* Bad, because a write outside `~/.claude` appears in `$HOME`.
+* Bad, because the permission is tied to the behaviour of one version of Codex.
 
 ### Option B
 
-* Good, because вне `~/.claude` не пишется ничего.
-* Bad, because неготовый Codex обнаруживается только при первом ревью.
-* Bad, because `codex --version` тоже создаёт каталог, и пропадает даже проверка версии.
+* Good, because nothing is written outside `~/.claude`.
+* Bad, because an unready Codex is discovered only at the first review.
+* Bad, because `codex --version` creates the directory too, so even the version check is lost.
 
 ### Option C
 
-* Good, because не требует нового ADR на каждую программу.
-* Bad, because перечень перестаёт быть закрытым, и тест не отличает рабочее состояние от утечки.
-* Bad, because граница снова держится на дисциплине, от которой ушёл ADR-0031.
+* Good, because it does not require a new ADR for every program.
+* Bad, because the list stops being closed, and the test cannot tell working state from a leak.
+* Bad, because the boundary rests again on discipline, which ADR-0031 moved away from.
 
 ## Confirmation
 
-* После принятия ADR отдельный PR меняет `tests/acceptance/deploy-bare.sh`: вне `~/.claude` тест пропускает только пути с префиксом `.codex/tmp/arg0/` относительно `$HOME`. Любая другая запись вне `~/.claude`, в том числе `.codex/config.toml` и `.codex/auth.json`, валит пункт (e).
+* After the ADR is accepted, a separate PR changes `tests/acceptance/deploy-bare.sh`: outside `~/.claude` the test lets through only paths with the prefix `.codex/tmp/arg0/` relative to `$HOME`. Any other write outside `~/.claude`, including `.codex/config.toml` and `.codex/auth.json`, fails item (e).
 
 ## Reversibility
 
-Решение снимается новым ADR, который убирает пункт из перечня. Тест тогда снова падает на каталоге Codex, пока слой машины его запускает.
+The decision is lifted by a new ADR that removes the item from the list. The test then fails on the Codex directory again, as long as the machine layer runs Codex.
 
 ## Re-visit Trigger
 
-* После трёх запусков `codex --version` подряд в `~/.codex/tmp/arg0/` больше одного каталога.
-* Codex пишет при `--version` или `login status` что-либо вне `~/.codex/tmp/arg0/`.
-* Codex получает настройку, которая отключает этот каталог. Тогда пункт убирается из перечня.
+* After three runs of `codex --version` in a row there is more than one directory in `~/.codex/tmp/arg0/`.
+* Codex writes anything outside `~/.codex/tmp/arg0/` on `--version` or `login status`.
+* Codex gets a setting that disables this directory. Then the item is removed from the list.
 
 ## Links
 
-* Amends [0031](0031-project-scoped-plugin-two-layer-deploy.md): п. 3 контракта, закрытый перечень следа вне проекта.
+* Amends [0031](0031-project-scoped-plugin-two-layer-deploy.md): item 3 of the contract, the closed list of the footprint outside the project.

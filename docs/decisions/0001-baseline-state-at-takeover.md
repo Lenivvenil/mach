@@ -7,93 +7,93 @@
 
 ## Context and Problem Statement
 
-Проект `claude-mini` создаётся не с нуля. Ему предшествовала серия сессий по настройке Mac mini 2018 под Claude Code, миграция на enterprise workflow (14-day path), и end-to-end smoke-test на `Lenivvenil/venil-smoketest-20260420`. Все эти решения приняты неявно или разбросаны по документам вне этого репо (`mac-mini-claude-code-setup.md`, `mini-enterprise-workflow-state.md`, `Claude_Code_Enterprise_Workflow.md`). Без baseline-ADR они не существуют как decisions в формальном смысле: через 6 месяцев кто-то (включая нас) откроет debate заново.
+The `claude-mini` project does not start from scratch. It was preceded by a series of sessions that set up a Mac mini 2018 for Claude Code, a migration to an enterprise workflow (14-day path), and an end-to-end smoke test on `Lenivvenil/venil-smoketest-20260420`. All of these decisions were made implicitly or are scattered across documents outside this repo (`mac-mini-claude-code-setup.md`, `mini-enterprise-workflow-state.md`, `Claude_Code_Enterprise_Workflow.md`). Without a baseline ADR they do not exist as decisions in the formal sense: 6 months from now someone (including us) will reopen the debate from zero.
 
-Этот ADR фиксирует контекст-как-есть на момент рождения репо, чтобы служить якорем для последующих ADR.
+This ADR records the context as it is at the moment the repo is born, to serve as an anchor for later ADRs.
 
 ## Decision Drivers
 
-* Отсутствие baseline = невозможность различить «это давно так» и «это надо переосмыслить».
-* Документы-источники (в `mac-mini-claude-code-setup-final.md` и `mini-enterprise-workflow-state.md`) смешивают hardware, universal и decisions — их нельзя прямо импортировать как ADR.
-* При миграции на Linux или при подключении второго оператора baseline-ADR — единственный способ быстро понять что принято, а что открыто.
+* No baseline = no way to tell "it has been like this for a long time" from "this needs rethinking".
+* The source documents (in `mac-mini-claude-code-setup-final.md` and `mini-enterprise-workflow-state.md`) mix hardware, universal and decisions — they cannot be imported directly as ADRs.
+* When migrating to Linux or bringing in a second operator, a baseline ADR is the only way to quickly understand what is settled and what is open.
 
 ## Considered Options
 
-* **Option A: Импортировать существующие документы как есть в `docs/decisions/` разбив на ADR вручную.** Каждый технический выбор → отдельный ADR.
-* **Option B: Один ADR-baseline, перечисляющий принятое-как-есть без детальной защиты каждого пункта; детальные ADR пишутся только для решений, которые ожидается пересмотреть.**
-* **Option C: Не писать ADR-baseline; начать писать ADR только для новых решений, принимаемых в этом репо.**
+* **Option A: Import the existing documents as is into `docs/decisions/`, splitting them into ADRs by hand.** Every technical choice → a separate ADR.
+* **Option B: One baseline ADR that lists what is accepted as is, without a detailed defence of each item; detailed ADRs are written only for decisions that are expected to be revisited.**
+* **Option C: Do not write a baseline ADR; start writing ADRs only for new decisions made in this repo.**
 
 ## Decision Outcome
 
-Chosen option: **Option B**, потому что (1) полное импортирование (A) занимает недели и воссоздаёт обоснования задним числом, что нарушает принцип «ADR пишется до решения, не после» из `docs/principles.md`; (2) отсутствие baseline (C) создаёт вакуум, в котором будущие решения будут бесконечно спрашивать «а почему базовая архитектура такая». Option B — компромисс: baseline документирует что-есть без back-rationalization, ключевые решения получают отдельные ADR.
+Chosen option: **Option B**, because (1) a full import (A) takes weeks and recreates the rationale after the fact, which violates the principle "an ADR is written before the decision, not after" from `docs/principles.md`; (2) the absence of a baseline (C) creates a vacuum in which future decisions will endlessly ask "why is the base architecture like this". Option B is a compromise: the baseline documents what exists without back-rationalization, and key decisions get their own ADRs.
 
 ### Positive Consequences
 
-* Будущие ADR имеют точку отсчёта.
-* Вновь пришедший в проект видит границы «данности» и «открытого».
-* Не требует многодневного рерайтинга обоснований.
+* Future ADRs have a reference point.
+* A newcomer to the project sees the boundary between "given" and "open".
+* Does not require days of rewriting rationale.
 
 ### Negative Consequences
 
-* Этот ADR — не MADR 4.0 в строгом смысле: для большинства пунктов «Считавшихся Опций» не было в формальном процессе; они накопились органически.
-* Откладывается работа по decomposition: часть будущих ADR будет рассматривать пункты из этого списка как «данность», что может скрыть слабости раннего выбора.
-* При миграции (например, на Linux) придётся повторно оценить baseline — то, что сейчас задаётся данностью.
+* This ADR is not MADR 4.0 in the strict sense: for most items there were no "Considered Options" in a formal process; they accumulated organically.
+* The decomposition work is deferred: some future ADRs will treat items from this list as "given", which may hide weaknesses of an early choice.
+* On migration (for example, to Linux) the baseline will have to be reassessed — what is now taken as given.
 
-## Baseline inventory (на 21 апреля 2026)
+## Baseline inventory (as of 21 April 2026)
 
-Следующие выборы принимаются как данность. Каждый может быть открыт для пересмотра через отдельный ADR.
+The following choices are taken as given. Each can be opened for review through a separate ADR.
 
 **Hardware / OS:**
 
-* Mac mini 2018 Intel i7 32 GB RAM (детально см. `bootstrap/hardware/mac-mini-2018.md`)
+* Mac mini 2018 Intel i7 32 GB RAM (for details see `bootstrap/hardware/mac-mini-2018.md`)
 * macOS Sequoia 15.7.5
-* Headless-режим через Tailscale SSH
+* Headless mode over Tailscale SSH
 
-**AI стек:**
+**AI stack:**
 
 * Claude Code native binary (`~/.local/bin/claude`) v2.1.114+
-* Claude Max подписка, Opus 4.7 (1M context) как advisor, Sonnet 4.6 как main loop
-* Codex CLI через ChatGPT Plus для two-voice review (pinned model `gpt-5.2`)
+* Claude Max subscription, Opus 4.7 (1M context) as advisor, Sonnet 4.6 as main loop
+* Codex CLI via ChatGPT Plus for two-voice review (pinned model `gpt-5.2`)
 
 **Tooling:**
 
 * Homebrew `/usr/local` (Intel path)
-* mise для runtime management (Python 3.13, Go 1.24, Node 22)
-* uv 0.11.7 для Python проектов
+* mise for runtime management (Python 3.13, Go 1.24, Node 22)
+* uv 0.11.7 for Python projects
 * ripgrep, jq, starship, Ghostty
 
 **Secrets:**
 
 * macOS Keychain + age 1.3.1 / sops 3.12.2
-* `SOPS_AGE_KEY_FILE` экспортирован в `~/.zshrc`
+* `SOPS_AGE_KEY_FILE` exported in `~/.zshrc`
 
 **MCP servers (user-scope):**
 
-* Serena (uvx) — семантическая навигация
-* GitHub (HTTP, PAT из Keychain)
-* Context7 (HTTP, без auth)
+* Serena (uvx) — semantic navigation
+* GitHub (HTTP, PAT from Keychain)
+* Context7 (HTTP, no auth)
 
 **Claude Code config:**
 
-* RTK 0.37.1 как PreToolUse hook на Bash
+* RTK 0.37.1 as a PreToolUse hook on Bash
 * deny-rules: `.env*`, `secrets/**`, `~/.ssh/**`, age-key paths
 * auto-mode + `disableBypassPermissionsMode=true`
 
 ## Confirmation
 
-Baseline подтверждается тем, что `./bootstrap/universal-setup.sh --check` на чистой машине (после hardware-runbook) возвращает exit 0 и сообщает «no drift from baseline». Автоматический тест добавляется в CI как job `baseline-verification`.
+The baseline is confirmed when `./bootstrap/universal-setup.sh --check` on a clean machine (after the hardware runbook) returns exit 0 and reports "no drift from baseline". An automated test is added to CI as the `baseline-verification` job.
 
 ## Re-visit Trigger
 
-Этот ADR пересматривается или расширяется при:
+This ADR is revised or extended on:
 
-* Миграции на новую hardware-платформу (например, Linux после 2027)
-* Мажорном обновлении Claude Code с изменением расположения конфигурации
-* Появлении официального Anthropic tooling'а, который вытесняет часть этого baseline (например, нативный governance)
-* Смене модели подписки (Plus → Business, или Claude Max → Enterprise)
+* Migration to a new hardware platform (for example, Linux after 2027)
+* A major Claude Code update that changes the configuration location
+* The appearance of official Anthropic tooling that displaces part of this baseline (for example, native governance)
+* A change of subscription model (Plus → Business, or Claude Max → Enterprise)
 
 ## Links
 
-* Архитектурный overview: `../architecture/overview.md`
-* Слои: `../architecture/layers.md`
-* Источники: внешние документы `mac-mini-claude-code-setup-final.md`, `mini-enterprise-workflow-state.md`, `Claude_Code_Enterprise_Workflow.md` (из project knowledge)
+* Architecture overview: `../architecture/overview.md`
+* Layers: `../architecture/layers.md`
+* Sources: external documents `mac-mini-claude-code-setup-final.md`, `mini-enterprise-workflow-state.md`, `Claude_Code_Enterprise_Workflow.md` (from project knowledge)

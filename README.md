@@ -55,6 +55,8 @@ There are two layers ([ADR-0031](docs/decisions/0031-project-scoped-plugin-two-l
 | Machine | Checks programs and logins. Installs a program only when you name it with `--allow-system <id>` |
 | Project | Enables the plugin with `--scope local` and adds two lines to `.git/info/exclude`, so that local files stay out of commits |
 
+Outside the project only Claude Code's own plugin registry and cache in `~/.claude/plugins/` change. `uninstall` takes the project out of the registry. Claude Code may keep a copy of the plugin in `cache/mach`, which does nothing by itself.
+
 Keep the clone where it is. Projects load the plugin from it.
 
 ## What is inside

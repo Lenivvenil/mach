@@ -36,7 +36,7 @@ bootstrap/hardware/, bootstrap/scripts/mini-*  — the owner's machine, a Mac mi
 
 ## Language
 
-Everything in the repository is in English. Three things stay in Russian: the `ru` labels of `setup/harness`, the trigger phrases in skill descriptions, and the archive in `docs/history/`.
+Everything in the repository is in English. Four things stay in Russian because they work in it or are kept as they were: the `ru` labels of `setup/harness`, the trigger phrases in skills, the Russian words that `.semgrep/hedging.yml` accepts, and the archive in `docs/history/`.
 
 ## Checks
 
@@ -51,7 +51,7 @@ bash tests/jev/run.sh
 bash tests/scripts/run.sh
 bash plugin/scripts/test-commit-msg-check.sh
 bash bootstrap/scripts/test-mini-preflight.sh
-bash tests/coverage.sh                 # runs the suites above; Python and shell each at 80% or more
+bash tests/coverage.sh                 # runs the six suites above, not the linters; 80% for Python and for shell
 bash tests/e2e/run.sh                  # real Claude Code with a stub model, no key needed
 bash tests/acceptance/deploy-bare.sh   # needs a subscription key, exits 77 without one
 bash tests/plugin-scope/no-plugin-no-writes.sh   # needs a subscription key too

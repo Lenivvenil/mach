@@ -11,7 +11,7 @@ _sanitize_slug() {
     local slug
     slug=$(printf '%s' "$raw" \
         | tr '[:upper:]' '[:lower:]' \
-        | sed 's/[^a-z0-9]/-/g; s/-\+/-/g' \
+        | tr -cs 'a-z0-9' '-' \
         | cut -c1-40 \
         | sed 's/^-*//; s/-*$//')
     if [[ -z "$slug" ]]; then
@@ -37,6 +37,13 @@ cmd_create() {
     slug=$(_sanitize_slug "$raw_slug")
     local branch="sweep/${n}-${slug}"
     local wt_path="${REPO_ROOT}/.sweep/${n}"
+
+    # git worktree add creates the branch before it notices the directory, and would leave it behind
+    if [[ -e "${wt_path}" ]]; then
+        echo "error: '${wt_path}' already exists" >&2
+        echo "hint: if a prior run crashed, clean up with: ./scripts/sweep-worktree.sh cleanup ${n}" >&2
+        exit 1
+    fi
 
     git fetch origin main || {
         echo "error: git fetch origin main failed — aborting (stale main risks silent corruption)" >&2

@@ -175,7 +175,7 @@ report_accumulated() {
     # gsub: вычищаем control-символы из заголовков (ANSI-смаглинг в терминал).
     local auto_issues
     if auto_issues=$(_gh issue list --state open --limit 100 --json number,title,createdAt,labels); then  # 100: с запасом против дефолтных 30 — в репо уже ~30 открытых
-        echo "$auto_issues" | jq -r '.[] | select(.labels | any(.name == "type:mutation-report" or .name == "type:deferred-review")) | "#\(.number) \(.title[:60] | gsub("[\\u0000-\\u001F\\u007F]"; "")) — \((now - (.createdAt | fromdate)) / 86400 | floor) дн."' \
+        echo "$auto_issues" | jq -r '.[] | select(.labels | any(.name == "type:mutation-report" or .name == "type:deferred-review")) | "#\(.number) \(.title[:60] | gsub("[[:cntrl:]]"; "")) — \((now - (.createdAt | fromdate)) / 86400 | floor) дн."' \
             | while IFS= read -r line; do [ -n "$line" ] && warn "не прочитано: $line"; done
     else
         warn "gh issue list не ответил — auto-issue секция пропущена"
@@ -184,7 +184,7 @@ report_accumulated() {
     # Открытые PR с возрастом (gsub — та же чистка control-символов)
     local prs
     if prs=$(_gh pr list --json number,title,createdAt); then
-        echo "$prs" | jq -r '.[] | "#\(.number) \(.title[:60] | gsub("[\\u0000-\\u001F\\u007F]"; "")) — \((now - (.createdAt | fromdate)) / 86400 | floor) дн."' \
+        echo "$prs" | jq -r '.[] | "#\(.number) \(.title[:60] | gsub("[[:cntrl:]]"; "")) — \((now - (.createdAt | fromdate)) / 86400 | floor) дн."' \
             | while IFS= read -r line; do [ -n "$line" ] && warn "открыт PR: $line"; done
     else
         warn "gh pr list не ответил — PR-секция пропущена"

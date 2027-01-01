@@ -13,7 +13,8 @@ apply      does only the delta. A missing program is installed only when its ite
            what apply would do and changes nothing.
 verify     assess, with a failing exit when a required item is not ready.
 uninstall  --item ID removes a package that apply installed itself (never one that was already
-           there). Without --item it changes nothing and lists what apply installed.
+           there). Without --item it undoes the project layer and lists the packages that apply
+           installed.
 
 The checklist and every value come from config (plugin/config/defaults.json merged with
 <project>/.claude/mach.json). Statuses: ready, missing, wrong-version, not-applicable,

@@ -26,7 +26,7 @@ under `bootstrap/` acquires per-project state — the directory-level boundary
 rule has to be re-examined to decide whether the new directory is also
 project-bound."* This ADR re-examines that boundary and extends it.
 
-The decision meets `docs/principles.md#что-значит-архитектурно-значимо` on two
+The decision meets `docs/principles.md#what-architecturally-significant-means-the-adr-trigger` on two
 counts: it adds Hypothesis as a cross-cutting test-framework dependency for
 every Python pet-project, and it widens `universal-setup.sh --target`'s public
 contract from `.claude/`-only to also writing into the target repo root —
@@ -52,8 +52,8 @@ pet-project consumes the template.
   `~/.claude/templates/claude-mini/`)." Per-file enumeration of the new
   category, not a per-content rule, preserves ADR-0018's structural-boundary
   driver.
-* **Principle 3 alignment** (`docs/principles.md` §3 "сначала детерминированный
-  тулинг"). PBT is the canonical deterministic-tooling complement to
+* **Principle 3 alignment** (`docs/principles.md` §3 "deterministic tooling
+  first"). PBT is the canonical deterministic-tooling complement to
   example-based LLM-authored tests: Hypothesis explores input space the model
   did not enumerate, with no LLM tokens spent on each generated case.
 * **Principle 8's 2-3× margin discipline** (`docs/principles.md` §8). The
@@ -272,8 +272,8 @@ pet-project count at revert time.
   registered without a `conftest.py`; CI runs would have no profile to
   load and would fall back to Hypothesis defaults, breaking the profile
   contract from #118.
-* Bad, because issue #118's first acceptance criterion ("conftest.py с тремя
-  профилями") is explicitly not satisfied — this is documented partial
+* Bad, because issue #118's first acceptance criterion ("conftest.py with three
+  profiles") is explicitly not satisfied — this is documented partial
   delivery, not Done.
 * Bad, because deferring the template to a later PR re-opens the
   delivery-mechanism question with the LLM behaviour already shifted —

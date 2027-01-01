@@ -9,460 +9,463 @@
 
 ## Context and Problem Statement
 
-Текущий `docs/domain/` описывает pipeline как один плоский bounded context
-с именем `claude-mini-pipeline`. Это инверсия домена: pipeline — это
-переиспользуемый процессный инструмент, а не домен. Реальные домены живут
-внутри pet-проектов (`archi2likec4`, `digest`, и т.д.), у каждого из них —
-свой агрегат, свои инварианты, свой ubiquitous language. Verraes (2025)
-формулирует разделение прямо: domains и BCs не сопоставляются 1 к 1, и
-смешение технического процесса с предметным доменом — типовой
-анти-паттерн при попытке стратегического DDD «сверху вниз».
+The current `docs/domain/` describes the pipeline as one flat bounded context
+named `claude-mini-pipeline`. This is a domain inversion: the pipeline is a
+reusable process tool, not a domain. The real domains live inside the pet
+projects (`archi2likec4`, `digest`, etc.), and each of them has its own
+aggregate, its own invariants and its own ubiquitous language. Verraes (2025)
+states the separation directly: domains and BCs do not map 1 to 1, and mixing
+a technical process with a subject domain is a typical anti-pattern when
+attempting strategic DDD "top-down".
 
-Решение архитектурно значимо по
-`docs/principles.md#что-значит-архитектурно-значимо`: одновременно
-срабатывают три триггера — (1) меняется граница bounded context
-(`claude-mini-pipeline` → `meta-pipeline` плюс отдельные target BCs за
-пределами этого репозитория), (2) появляется новый межконтекстный контракт
-(ACL над Conformist), (3) фиксируется ограничение, которое будет трудно
-снять через 6 месяцев — после распространения схемы артефактов в
-target-репо через `--target` любая правка meta-schema превращается в
-миграционное событие для всех потребителей.
+The decision is architecturally significant per
+`docs/principles.md#what-architecturally-significant-means-the-adr-trigger`: three triggers fire at
+once. (1) A bounded context boundary changes (`claude-mini-pipeline` →
+`meta-pipeline` plus separate target BCs outside this repository). (2) A new
+cross-context contract appears (ACL over Conformist). (3) A constraint is
+fixed that will be hard to lift in 6 months: once the artifact schema has
+been distributed to target repos via `--target`, any edit to the meta-schema
+becomes a migration event for all consumers.
 
 ## Decision Drivers
 
-* **Domains ≠ BCs (Verraes 2025).** Текущая модель путает «что мы делаем»
-  (домен pet-проекта) с «как мы это делаем» (pipeline). Эта путаница не
-  устраняется ни перефразировкой, ни добавлением раздела — только сменой
-  границы.
-* **Независимость pet-проектов.** Каждый pet-проект живёт в своём репо и
-  не обязан знать о существовании других. claude-mini не имеет права
-  разрастаться в God-репозиторий, описывающий все pet-домены централизованно.
-* **Принцип 4 — knowledge in tools.** Цели modeling — назвать сущности
-  ubiquitous language. Если `meta-pipeline BC` и target BC реально
-  разные things, они должны быть разными именованными BC, а не одним.
-* **Принцип 8 — запас 2-3×, не 1000×.** Полное DDD strategic design всех
-  pet-проектов внутри claude-mini — overengineering: это перенос работы
-  с конкретного проекта на meta-репо ради структуры, которой никто не
-  будет пользоваться.
-* **Принцип 1 — нет размытости.** Двойной vocabulary (top-level + meta/)
-  при одном BC — гарантированный drift. Либо BC один и vocabulary один,
-  либо BC два и vocabularies два, по одному на каждый.
-* **Совместимость с уже принятыми ADR.** ADR-0020 фиксирует три агрегата
-  и cross-aggregate-query DoD; ADR-0024 фиксирует Session Continuity как
-  отдельный BC. Любая смена границы должна сохранить эти решения,
-  иначе она их супер-седит, а это не цель.
+* **Domains ≠ BCs (Verraes 2025).** The current model confuses "what we do"
+  (the pet project's domain) with "how we do it" (the pipeline). Neither
+  rewording nor adding a section removes this confusion. Only a boundary
+  change does.
+* **Independence of pet projects.** Each pet project lives in its own repo and
+  is not obliged to know that the others exist. claude-mini has no right to
+  grow into a God repository that describes all pet domains centrally.
+* **Principle 4 — knowledge in tools.** The goal of modeling is to name the
+  entities of the ubiquitous language. If the `meta-pipeline BC` and the target
+  BC really are different things, they must be different named BCs, not one.
+* **Principle 8 — 2-3× margin, not 1000×.** A full DDD strategic design of all
+  pet projects inside claude-mini is overengineering: it moves work from a
+  specific project to the meta-repo for the sake of a structure that nobody
+  will use.
+* **Principle 1 — no vagueness.** A double vocabulary (top-level + meta/)
+  with a single BC is guaranteed drift. Either there is one BC and one
+  vocabulary, or there are two BCs and two vocabularies, one for each.
+* **Compatibility with already accepted ADRs.** ADR-0020 fixes three aggregates
+  and the cross-aggregate-query DoD; ADR-0024 fixes Session Continuity as
+  a separate BC. Any boundary change must preserve these decisions,
+  otherwise it supersedes them, and that is not the goal.
 
 ## Considered Options
 
-* **Option A — Move-and-merge.** Перенести существующие
-  `docs/domain/vocabulary.md` и `docs/domain/overview.md` в
-  `docs/domain/meta/`; ввести `docs/runbooks/setup-target-domain.md` как
-  onboarding-инструкцию для target-проектов; задокументировать
-  существующую фрагментированную реализацию ACL; полное DDD-описание
-  target-проектов вынести в их собственные репо.
-* **Option B — Keep flat BC, supplement with `meta/` overlay.** Оставить
-  `vocabulary.md` и `overview.md` на верхнем уровне (помечены как
-  deprecated), новые термины добавлять только в `meta/`. Постепенно
-  мигрировать.
-* **Option C — Full DDD strategic design всех pet-проектов внутри
-  claude-mini.** Создать `docs/domain/archi2likec4/`,
-  `docs/domain/digest/` и т.д. в этом репо; meta-pipeline — один из
-  поддоменов наравне с остальными.
+* **Option A — Move-and-merge.** Move the existing
+  `docs/domain/vocabulary.md` and `docs/domain/overview.md` into
+  `docs/domain/meta/`; introduce `docs/runbooks/setup-target-domain.md` as
+  the onboarding instruction for target projects; document the
+  existing fragmented ACL implementation; move the full DDD description of
+  target projects out into their own repos.
+* **Option B — Keep flat BC, supplement with `meta/` overlay.** Leave
+  `vocabulary.md` and `overview.md` at the top level (marked as
+  deprecated) and add new terms only to `meta/`. Migrate
+  gradually.
+* **Option C — Full DDD strategic design of all pet projects inside
+  claude-mini.** Create `docs/domain/archi2likec4/`,
+  `docs/domain/digest/`, etc. in this repo; meta-pipeline is one of the
+  subdomains on a par with the rest.
 
 ## Decision Outcome
 
-Chosen option: **Option A — Move-and-merge в `meta-pipeline` BC с ACL
-поверх Conformist в сторону target BC.**
+Chosen option: **Option A — Move-and-merge into the `meta-pipeline` BC with an
+ACL over Conformist towards the target BC.**
 
-Граница проводится по факту независимости lifecycle и владения данными.
-`meta-pipeline` владеет процессом (FeatureRun, GovernanceRun,
-TwoVoiceReview, RunbookExecution), его vocabulary описывает шаги
-pipeline и governance-правила. Target BC владеет предметной моделью
-конкретного pet-проекта (например, `C4-Diagram`, `ContainerLayer` для
-`archi2likec4`), его vocabulary описывает термины этой предметной
-области. Эти два домена не пересекаются: meta никогда не читает
-target-доменные данные напрямую, target никогда не вызывает meta-команд.
-Контактная поверхность — артефакты, которые target производит для meta
-(plan.md, qa-report, commit-message), и которые meta валидирует против
-своей схемы.
+The boundary is drawn where lifecycle and data ownership are in fact
+independent. `meta-pipeline` owns the process (FeatureRun, GovernanceRun,
+TwoVoiceReview, RunbookExecution), and its vocabulary describes pipeline
+steps and governance rules. A target BC owns the subject model of a
+specific pet project (for example, `C4-Diagram`, `ContainerLayer` for
+`archi2likec4`), and its vocabulary describes the terms of that subject
+area. These two domains do not overlap: meta never reads
+target domain data directly, and target never invokes meta commands.
+The contact surface is the artifacts that target produces for meta
+(plan.md, qa-report, commit-message) and that meta validates against
+its schema.
 
-Этот выбор активирует Принцип 4 (knowledge in repo): два разных
-концепта получают два разных имени и две разные документации, а не
-склеиваются в один за счёт одинаковой инфраструктуры. Принцип 8
-поддерживает отказ от Option C: claude-mini не должен брать на себя
-работу по DDD-моделированию pet-проектов, которой никто не закажет —
-это запас 1000× от реальной потребности. Принцип 1 поддерживает отказ
-от Option B: deprecated-overlay создаёт два источника истины
-параллельно, что неминуемо приводит к расхождению.
+This choice activates Principle 4 (knowledge in repo): two different
+concepts get two different names and two different sets of documentation,
+rather than being glued into one because they share the same infrastructure.
+Principle 8 supports rejecting Option C: claude-mini should not take on
+DDD modeling work for pet projects that nobody will ask for.
+That is a 1000× margin over the real need. Principle 1 supports rejecting
+Option B: a deprecated overlay creates two sources of truth
+in parallel, which inevitably leads to divergence.
 
-### Тип отношения между BC: AACL (Anti-Corruption Layer over Conformist)
+### Relationship type between the BCs: AACL (Anti-Corruption Layer over Conformist)
 
-Target BC **conforms** to meta's схеме артефактов: pipeline-стадии,
-governance-правила, формат commit-message, структура plan.md и
-qa-report — всё это диктуется meta, и target не имеет голоса в их
-определении. В обратную сторону meta защищает себя через **ACL**:
-прежде чем принять артефакт от target, meta валидирует его против
-своей schema; невалидный артефакт отклоняется, и target домен не
-протекает в meta.
+Target BC **conforms** to meta's artifact schema: the pipeline stages,
+the governance rules, the commit-message format, the structure of plan.md and
+qa-report are all dictated by meta, and target has no say in their
+definition. In the opposite direction meta protects itself with an **ACL**:
+before accepting an artifact from target, meta validates it against
+its own schema; an invalid artifact is rejected, and the target domain does
+not leak into meta.
 
-Альтернативы для типа отношения, рассмотренные и отклонённые:
+Alternatives for the relationship type, considered and rejected:
 
-* **Customer/Supplier** — отклонено. Meta-schema не принимает запросы
-  от отдельных target-проектов; target не может потребовать от meta
-  изменения формата артефактов. Отношение асимметрично, но не в духе
-  Customer/Supplier (где Supplier учитывает потребности Customer).
-* **Partnership** — отклонено. Нет синхронной co-evolution: meta
-  меняется по своим основаниям (внутренние ADR), target — по своим
-  (продуктовые потребности). Никто никого не ждёт.
-* **Shared Kernel** — отклонено. Нет общего кода или vocabulary,
-  принадлежащего обеим сторонам. У meta свой словарь
-  (`FeatureRun`, `GovernanceRun`), у target свой (`C4-Diagram`,
-  `ContainerLayer`). Пересечения нет.
-* **Open Host Service** — отклонено. Направление обратное: target
-  потребляет язык meta (форматы артефактов), а не meta публикует
-  стандартизированный API для произвольных потребителей. OHS
-  предполагает, что upstream формализует язык для downstream; здесь
-  downstream (target) подчиняется языку upstream (meta) без
-  переговоров — это и есть Conformist.
+* **Customer/Supplier** — rejected. The meta-schema does not accept requests
+  from individual target projects; target cannot demand that meta
+  change the artifact format. The relationship is asymmetric, but not in the
+  spirit of Customer/Supplier (where the Supplier takes the Customer's needs
+  into account).
+* **Partnership** — rejected. There is no synchronous co-evolution: meta
+  changes for its own reasons (internal ADRs), target for its own
+  (product needs). Nobody waits for anybody.
+* **Shared Kernel** — rejected. There is no shared code or vocabulary
+  that belongs to both sides. Meta has its own vocabulary
+  (`FeatureRun`, `GovernanceRun`), target has its own (`C4-Diagram`,
+  `ContainerLayer`). There is no overlap.
+* **Open Host Service** — rejected. The direction is reversed: target
+  consumes meta's language (artifact formats), rather than meta publishing
+  a standardised API for arbitrary consumers. OHS
+  assumes that the upstream formalises a language for the downstream; here
+  the downstream (target) submits to the language of the upstream (meta)
+  without negotiation, and that is exactly Conformist.
 
-### Ключевые подрешения, явно зафиксированные
+### Key sub-decisions, recorded explicitly
 
-Для трассируемости — `adr-reviewer` должен мочь найти каждый пункт:
+For traceability, `adr-reviewer` must be able to find each item:
 
-1. **AC#2 reinterpretation — `docs/domain/<project>/` живёт в репо
-   pet-проекта, не в claude-mini.** Исходная формулировка AC #2
-   ("Establish `docs/domain/<project>/` for each pet-project") была
-   написана так, как будто эти директории должны жить внутри
-   claude-mini. Оператор уточнил: каждый проект живёт независимо;
-   проекты не знают друг о друге. Корректная интерпретация:
-   `docs/domain/<project>/` — путь **внутри собственного репо
-   pet-проекта**. claude-mini поставляет только
-   `docs/runbooks/setup-target-domain.md` как
-   шаблон/инструкцию по onboarding. Этот pull прямо отклоняет
+1. **AC#2 reinterpretation — `docs/domain/<project>/` lives in the
+   pet project's repo, not in claude-mini.** The original wording of AC #2
+   ("Establish `docs/domain/<project>/` for each pet-project") was
+   written as if these directories were to live inside
+   claude-mini. The operator clarified: each project lives independently;
+   projects do not know about each other. The correct interpretation:
+   `docs/domain/<project>/` is a path **inside the pet project's own
+   repo**. claude-mini supplies only
+   `docs/runbooks/setup-target-domain.md` as an
+   onboarding template/instruction. This pull directly rejects
    Option C.
 
-2. **AC#4 reinterpretation — существующая фрагментированная
-   реализация ACL и есть ACL.** Исходная формулировка AC #4
-   ("Implement ACL as a Python module") была расплывчатым
-   аспирационным заявлением. Корректная интерпретация: ACL уже
-   реализован тремя фрагментами:
-   * `bootstrap/scripts/plan-lint.sh` — валидация `plan.md` на
-     ADR-discipline;
-   * `bootstrap/hooks/pre-commit-governance.sh` (и
-     `commit-msg-governance.sh`) — валидация Conventional Commits +
-     issue-ref + ADR-ref в commit message;
-   * `@agent-domain-reviewer` — семантическая проверка vocabulary и
-     invariant drift в `docs/domain/`.
-   Каждый фрагмент закрывает свой класс артефактов. Консолидация в
-   единый Python-модуль — отдельный follow-up issue, **не часть этого
-   PR**. Документация существующих фрагментов как ACL — обязательная
-   часть `/implement` по этому ADR.
+2. **AC#4 reinterpretation — the existing fragmented ACL
+   implementation is the ACL.** The original wording of AC #4
+   ("Implement ACL as a Python module") was a vague
+   aspirational statement. The correct interpretation: the ACL is already
+   implemented in three fragments:
+   * `bootstrap/scripts/plan-lint.sh` — validation of `plan.md` for
+     ADR discipline;
+   * `bootstrap/hooks/pre-commit-governance.sh` (and
+     `commit-msg-governance.sh`) — validation of Conventional Commits +
+     issue-ref + ADR-ref in the commit message;
+   * `@agent-domain-reviewer` — semantic check of vocabulary and
+     invariant drift in `docs/domain/`.
+   Each fragment covers its own class of artifacts. Consolidation into
+   a single Python module is a separate follow-up issue, **not part of this
+   PR**. Documenting the existing fragments as the ACL is a mandatory
+   part of `/implement` for this ADR.
 
-3. **Совместимость с ADR-0020 сохранена.** Domain Inversion меняет
-   имя и scope BC (`claude-mini-pipeline` → `meta-pipeline`), но НЕ
-   меняет:
-   * cross-aggregate query для DoD: `FeatureRun.dod_state → done`
-     требует `GovernanceRun.state = approved` AND
+3. **Compatibility with ADR-0020 is preserved.** Domain Inversion changes
+   the name and scope of the BC (`claude-mini-pipeline` → `meta-pipeline`), but
+   does NOT change:
+   * the cross-aggregate query for DoD: `FeatureRun.dod_state → done`
+     requires `GovernanceRun.state = approved` AND
      `TwoVoiceReview.state ∈ {agreed, reconciled, deferred}`;
-   * четыре инварианта `FeatureRun` (см. ADR-0020 §"Cross-aggregate
-     communication" и §"Scope of extraction");
-   * `SecurityReview` / `ReliabilityReview` остаются в `FeatureRun`,
-     не мигрируют в `TwoVoiceReview`;
-   * `advisor_critique` остаётся в `FeatureRun`, не мигрирует в
+   * the four invariants of `FeatureRun` (see ADR-0020 §"Cross-aggregate
+     communication" and §"Scope of extraction");
+   * `SecurityReview` / `ReliabilityReview` stay in `FeatureRun` and
+     do not migrate to `TwoVoiceReview`;
+   * `advisor_critique` stays in `FeatureRun` and does not migrate to
      `TwoVoiceReview`.
-   ADR-0020 НЕ супер-седится — все его подрешения преимущественно
-   structurally сохраняются. Цитаты на `claude-mini-pipeline` в
-   ADR-0020 становятся технически устаревшими по имени, но
-   семантически корректными (тот же агрегатный набор, новое имя BC).
+   ADR-0020 is NOT superseded: all of its sub-decisions are, for the most
+   part, structurally preserved. References to `claude-mini-pipeline` in
+   ADR-0020 become technically outdated by name but remain
+   semantically correct (the same set of aggregates, a new BC name).
 
-4. **Совместимость с ADR-0024 сохранена.** Session Continuity
-   остаётся отдельным sibling BC, как объявлено ADR-0024. Все девять
-   подрешений ADR-0024 (BC placement, aggregate root,
-   cross-BC reference pattern, session_id format, session-log порядок,
-   linter scope, log format, отдельность session-log и events.jsonl,
-   stale detection) сохраняются. Точное отношение между
-   `meta-pipeline` BC и `Session Continuity` BC (sibling? nested
-   внутри meta?) — **TBD в follow-up issue**, и этот ADR его НЕ
-   решает. ADR-0024 НЕ супер-седится. Текущая формулировка ADR-0024
+4. **Compatibility with ADR-0024 is preserved.** Session Continuity
+   remains a separate sibling BC, as declared by ADR-0024. All nine
+   sub-decisions of ADR-0024 (BC placement, aggregate root,
+   cross-BC reference pattern, session_id format, session-log ordering,
+   linter scope, log format, separation of session-log and events.jsonl,
+   stale detection) are preserved. The exact relationship between
+   the `meta-pipeline` BC and the `Session Continuity` BC (sibling? nested
+   inside meta?) is **TBD in a follow-up issue**, and this ADR does NOT
+   decide it. ADR-0024 is NOT superseded. The current ADR-0024 wording
    "Session Continuity is a bounded context peer to
-   `claude-mini-pipeline`" читается как peer к новому
-   `meta-pipeline` тем же образом.
+   `claude-mini-pipeline`" reads as peer to the new
+   `meta-pipeline` in the same way.
 
-5. **RunbookExecution — четвёртый агрегат `meta-pipeline`, статус
-   draft.** RunbookExecution объявлен как четвёртый aggregate root в
-   `meta-pipeline` BC наравне с FeatureRun, GovernanceRun,
-   TwoVoiceReview. Однако его state-machine, инварианты, command/event
-   набор — **provisional**. Перед финализацией требуется мини
-   Event Storming session с оператором. До тех пор раздел
-   RunbookExecution в `docs/domain/meta/overview.md` помечается
-   `status: draft`, и `domain-reviewer` НЕ блокирует на нарушении
-   его инвариантов (потому что инварианты ещё не зафиксированы).
+5. **RunbookExecution — the fourth aggregate of `meta-pipeline`, status
+   draft.** RunbookExecution is declared as the fourth aggregate root in
+   the `meta-pipeline` BC on a par with FeatureRun, GovernanceRun and
+   TwoVoiceReview. However, its state machine, invariants and command/event
+   set are **provisional**. Before finalisation, a mini
+   Event Storming session with the operator is required. Until then the
+   RunbookExecution section in `docs/domain/meta/overview.md` is marked
+   `status: draft`, and `domain-reviewer` does NOT block on a violation
+   of its invariants (because the invariants are not fixed yet).
 
-### Scope of artifacts (что коммитится в `/implement`)
+### Scope of artifacts (what gets committed in `/implement`)
 
-После принятия этого ADR и реализации:
+After this ADR is accepted and implemented:
 
-* `docs/domain/meta/overview.md` существует и содержит описание
-  `meta-pipeline` BC: четыре aggregate roots (FeatureRun,
+* `docs/domain/meta/overview.md` exists and contains a description of the
+  `meta-pipeline` BC: four aggregate roots (FeatureRun,
   GovernanceRun, TwoVoiceReview, RunbookExecution), commands/events,
-  policies, NFR. RunbookExecution-секция помечена `status: draft`.
-* `docs/domain/meta/vocabulary.md` существует и содержит ubiquitous
-  language `meta-pipeline` (перенос текущего `vocabulary.md` плюс
-  RunbookExecution-термины со статусом draft).
-* `docs/domain/context-map.md` существует с Mermaid-диаграммой,
-  показывающей: `meta-pipeline BC` ←AACL→ `target BC`,
-  `meta-pipeline BC` ↔sibling↔ `Session Continuity BC` (отношение
-  TBD в follow-up).
-* `docs/runbooks/setup-target-domain.md` существует как onboarding-
-  инструкция для pet-проекта: как создать `docs/domain/` в своём
-  репо, как зарегистрировать target-схему, какие артефакты meta
-  ожидает.
-* Существующие верхнеуровневые `docs/domain/vocabulary.md` и
-  `docs/domain/overview.md` либо удалены, либо превращены в
-  редиректы на `docs/domain/meta/*.md` (выбор — за `/implement`).
-* `bootstrap/agents/domain-reviewer.md` обновлён: знает о
-  `meta-pipeline` BC, четырёх агрегатах (RunbookExecution в
-  draft-режиме), о существовании target BC за границей репо
-  (но не валидирует target-домен).
-* Документ `docs/architecture/` (если затрагивается) обновлён:
-  любое упоминание `claude-mini-pipeline` BC заменено на
+  policies, NFR. The RunbookExecution section is marked `status: draft`.
+* `docs/domain/meta/vocabulary.md` exists and contains the ubiquitous
+  language of `meta-pipeline` (the current `vocabulary.md` moved over, plus
+  RunbookExecution terms with draft status).
+* `docs/domain/context-map.md` exists with a Mermaid diagram
+  showing: `meta-pipeline BC` ←AACL→ `target BC`,
+  `meta-pipeline BC` ↔sibling↔ `Session Continuity BC` (relationship
+  TBD in a follow-up).
+* `docs/runbooks/setup-target-domain.md` exists as the onboarding
+  instruction for a pet project: how to create `docs/domain/` in its own
+  repo, how to register the target schema, which artifacts meta
+  expects.
+* The existing top-level `docs/domain/vocabulary.md` and
+  `docs/domain/overview.md` are either deleted or turned into
+  redirects to `docs/domain/meta/*.md` (the choice is left to `/implement`).
+* `bootstrap/agents/domain-reviewer.md` is updated: it knows about the
+  `meta-pipeline` BC, the four aggregates (RunbookExecution in
+  draft mode), and the existence of the target BC beyond the repo boundary
+  (but does not validate the target domain).
+* The `docs/architecture/` document (if affected) is updated:
+  every mention of the `claude-mini-pipeline` BC is replaced with the
   `meta-pipeline` BC.
 
 ### Positive Consequences
 
-* `meta-pipeline` и target BC получают first-class identity в
-  ubiquitous language: каждый — referenceable noun. Будущие ADR,
-  runbook'и и PR-описания ссылаются однозначно.
-* Pet-проекты остаются независимыми. claude-mini не превращается в
-  God-репо, описывающий все домены. Установка claude-mini в новый
-  pet-проект не требует от него поделиться доменом.
-* Граница между «процесс» и «домен» становится явной. Инверсия
-  устранена: pipeline — это не домен, это процесс над доменом.
-* Тип отношения AACL над Conformist даёт прямую модель для будущих
-  target-проектов: «вы конформитесь к нашей schema артефактов; мы
-  валидируем входящие». Без переговоров, без synchronous co-evolution.
-* Совместимость с ADR-0020 и ADR-0024 сохранена — никаких супер-
-  седов, никаких структурных откатов.
+* `meta-pipeline` and the target BC get first-class identity in the
+  ubiquitous language: each is a referenceable noun. Future ADRs,
+  runbooks and PR descriptions refer to them unambiguously.
+* Pet projects stay independent. claude-mini does not turn into a
+  God repo that describes all domains. Installing claude-mini into a new
+  pet project does not require it to share its domain.
+* The boundary between "process" and "domain" becomes explicit. The inversion
+  is removed: the pipeline is not a domain, it is a process over a domain.
+* The AACL over Conformist relationship type gives a direct model for future
+  target projects: "you conform to our artifact schema; we
+  validate what comes in". No negotiation, no synchronous co-evolution.
+* Compatibility with ADR-0020 and ADR-0024 is preserved: nothing is
+  superseded, nothing is structurally rolled back.
 
 ### Negative Consequences
 
-* **Latent enforcement.** ADR фиксирует границу и типы отношений; вся
-  protection материализуется только после `/implement` (миграция
-  файлов, обновление `domain-reviewer`, runbook). Между merge этого
-  ADR и merge `/implement`-PR BC переименован, но не материализован.
-* **ACL остаётся фрагментированным.** AC#4 пере-интерпретирован:
-  единого Python-модуля нет, есть три bash/markdown-фрагмента
+* **Latent enforcement.** The ADR fixes the boundary and the relationship
+  types; all of the protection materialises only after `/implement` (file
+  migration, `domain-reviewer` update, runbook). Between the merge of this
+  ADR and the merge of the `/implement` PR the BC is renamed but not
+  materialised.
+* **The ACL stays fragmented.** AC#4 is reinterpreted:
+  there is no single Python module, there are three bash/markdown fragments
   (`plan-lint.sh`, `pre-commit-governance.sh`, `@agent-domain-reviewer`).
-  Каждый покрывает свой класс артефактов; никто не валидирует все
-  входящие артефакты единообразно. Консолидация — отдельный
-  follow-up, не закрыта этим ADR.
-* **RunbookExecution провизорный.** Один из четырёх агрегатов
-  `meta-pipeline` ships в draft-статусе. `domain-reviewer` не может
-  enforce-ить его инварианты до Event Storming session. Это
-  documented seam, не fixed problem.
-* **Naming churn существующих ADR.** ADR-0020, ADR-0024, ADR-0007 (и
-  другие) цитируют BC под именем `claude-mini-pipeline`. После
-  Domain Inversion имя BC — `meta-pipeline`. Цитаты остаются
-  технически устаревшими по имени; читатель должен mentally
-  подставлять новое имя. Чтобы не вышло supersede-цикла, эти ADR не
-  переписываются.
-* **Target репо обязаны конформиться без права голоса.** Conformist-
-  направление асимметрично: если target-проекту нужен другой формат
-  plan.md или другой governance-flow, у него нет канонического канала
-  потребовать изменения. Запрос на изменение meta-schema превращается
-  в issue на claude-mini, который мерж-ится по своим правилам.
-* **Schema-migration cost масштабируется по количеству target-репо.**
-  Любое breaking-изменение meta-schema (формат plan.md, правила
-  pre-commit-governance, инварианты домен-reviewer) — миграционное
-  событие, которое надо раскатываться по всем установленным target-
-  репо через `--target`. Цена пропорциональна количеству target-
-  проектов.
-* **Большая cognitive entry cost для новичка.** Раньше один BC, одно
-  vocabulary, один overview. После: два BC (`meta-pipeline` и
-  `Session Continuity`) с ссылкой на третий за границей репо
-  (target), context-map, AACL-relationship type. Onboarding-кривая
-  растёт.
-* **Отношение `meta-pipeline ↔ Session Continuity` остаётся TBD.**
-  ADR-0024 объявил Session Continuity как peer к
-  `claude-mini-pipeline`. Этот ADR переименовал и переграничил
-  бывший `claude-mini-pipeline`, но не описал, как именно теперь
-  выглядит peer-отношение к Session Continuity (sibling под одним
-  meta-зонтом? nested внутри meta? полностью независимый peer?).
-  Решение — отдельный follow-up issue.
+  Each covers its own class of artifacts; nothing validates all
+  incoming artifacts uniformly. Consolidation is a separate
+  follow-up and is not closed by this ADR.
+* **RunbookExecution is provisional.** One of the four aggregates of
+  `meta-pipeline` ships in draft status. `domain-reviewer` cannot
+  enforce its invariants until the Event Storming session. This is a
+  documented seam, not a fixed problem.
+* **Naming churn in existing ADRs.** ADR-0020, ADR-0024, ADR-0007 (and
+  others) refer to the BC by the name `claude-mini-pipeline`. After
+  Domain Inversion the BC name is `meta-pipeline`. The references stay
+  technically outdated by name; the reader has to substitute
+  the new name mentally. To avoid a supersede cycle, these ADRs are not
+  rewritten.
+* **Target repos must conform without a say.** The Conformist
+  direction is asymmetric: if a target project needs a different
+  plan.md format or a different governance flow, it has no canonical channel
+  for demanding a change. A request to change the meta-schema becomes
+  an issue on claude-mini, which merges by its own rules.
+* **Schema-migration cost scales with the number of target repos.**
+  Any breaking change to the meta-schema (plan.md format, the
+  pre-commit-governance rules, the domain-reviewer invariants) is a migration
+  event that has to be rolled out to all installed target
+  repos via `--target`. The cost is proportional to the number of target
+  projects.
+* **Higher cognitive entry cost for a newcomer.** Before: one BC, one
+  vocabulary, one overview. After: two BCs (`meta-pipeline` and
+  `Session Continuity`) with a reference to a third beyond the repo boundary
+  (target), a context map, an AACL relationship type. The onboarding curve
+  gets steeper.
+* **The `meta-pipeline ↔ Session Continuity` relationship stays TBD.**
+  ADR-0024 declared Session Continuity as peer to
+  `claude-mini-pipeline`. This ADR renamed the former
+  `claude-mini-pipeline` and redrew its boundary, but did not describe what
+  exactly the peer relationship to Session Continuity now looks like (a
+  sibling under one meta umbrella? nested inside meta? a fully independent
+  peer?). That decision is a separate follow-up issue.
 
 ## Pros and Cons of the Options
 
 ### Option A — Move-and-merge
 
-* Good, потому что граница проводится по факту независимости
-  lifecycle: процесс vs домен — действительно разные things.
-* Good, потому что pet-проекты остаются независимыми; claude-mini не
-  принимает на себя работу по их DDD-моделированию.
-* Good, потому что AACL над Conformist — реалистичная модель
-  отношений: meta диктует формат, target подчиняется, meta валидирует.
-* Good, потому что ADR-0020 и ADR-0024 сохраняются без супер-седа —
-  только переименование BC, не структурный откат.
-* Good, потому что миграция механическая: переместить два файла в
-  `meta/`, написать context-map, написать onboarding runbook.
-* Bad, потому что enforcement остаётся latent до merge `/implement`.
-* Bad, потому что AC#4 пере-интерпретируется в "ACL = три
-  существующих фрагмента"; единый Python-модуль остаётся
-  follow-up'ом, и наивный читатель ожидает большего.
-* Bad, потому что RunbookExecution shipped в draft-режиме —
-  consistency `domain-reviewer` ослабевает на одном из четырёх
-  агрегатов.
-* Bad, потому что отношение к `Session Continuity` BC переоткрыто —
-  ADR-0024 описывал peer к `claude-mini-pipeline`, а теперь peer к
-  чему именно? Это TBD.
+* Good, because the boundary is drawn where lifecycles are in fact
+  independent: process vs domain really are different things.
+* Good, because pet projects stay independent; claude-mini does not
+  take on the work of their DDD modeling.
+* Good, because AACL over Conformist is a realistic model of the
+  relationship: meta dictates the format, target submits, meta validates.
+* Good, because ADR-0020 and ADR-0024 are preserved without being superseded.
+  It is only a BC rename, not a structural rollback.
+* Good, because the migration is mechanical: move two files into
+  `meta/`, write a context map, write an onboarding runbook.
+* Bad, because enforcement stays latent until `/implement` is merged.
+* Bad, because AC#4 is reinterpreted as "ACL = the three
+  existing fragments"; the single Python module remains a
+  follow-up, and a naive reader expects more.
+* Bad, because RunbookExecution ships in draft mode, so
+  `domain-reviewer` consistency weakens on one of the four
+  aggregates.
+* Bad, because the relationship to the `Session Continuity` BC is reopened:
+  ADR-0024 described a peer to `claude-mini-pipeline`, and now it is a peer to
+  what exactly? This is TBD.
 
 ### Option B — Keep flat BC, supplement with `meta/` overlay
 
-* Good, потому что не требует немедленного move; миграция
-  постепенная, риск ошибки меньше.
-* Good, потому что существующие цитаты на `vocabulary.md` и
-  `overview.md` остаются валидными короткое время.
-* Bad, потому что появляются два vocabulary под одним BC — гарантированный
-  drift между deprecated top-level и new `meta/`. Нарушение Принципа 1
-  (нет размытости).
-* Bad, потому что фактическая граница BC не меняется — это
-  косметическая правка раскладки файлов под видом архитектурного
-  решения. Domain inversion НЕ устраняется.
-* Bad, потому что новые термины придётся помещать «или там, или
-  тут» — каждый раз с обоснованием выбора, потому что граница не
-  чистая.
-* Bad, потому что миграция «потом» в практике никогда не
-  завершается — deprecated-файлы живут вечно, vocabulary дрейфит.
+* Good, because it does not require an immediate move; the migration is
+  gradual and the risk of error is lower.
+* Good, because existing references to `vocabulary.md` and
+  `overview.md` stay valid for a short time.
+* Bad, because two vocabularies appear under one BC, which is guaranteed
+  drift between the deprecated top level and the new `meta/`. This violates
+  Principle 1 (no vagueness).
+* Bad, because the actual BC boundary does not change. It is a
+  cosmetic edit of the file layout disguised as an architectural
+  decision. The domain inversion is NOT removed.
+* Bad, because new terms will have to be placed "either there or
+  here", with the choice justified every time, because the boundary is not
+  clean.
+* Bad, because a migration "later" never finishes in practice:
+  deprecated files live forever and the vocabulary drifts.
 
-### Option C — Full DDD strategic design всех pet-проектов внутри claude-mini
+### Option C — Full DDD strategic design of all pet projects inside claude-mini
 
-* Good, потому что один центральный обзор всех доменов; наглядно для
-  одного оператора с одним мозгом.
-* Bad, потому что pet-проекты теряют независимость: чтобы изменить
-  свою domain-модель, target должен делать PR в claude-mini.
-  Нарушение базового решения «проекты не знают друг о друге».
-* Bad, потому что claude-mini становится God-репо, отвечающим за
-  все домены оператора. Объём растёт пропорционально количеству
-  pet-проектов; ни один из них не получит достаточной глубины.
-* Bad, потому что Принцип 8 — это запас 1000×: кто будет
-  поддерживать DDD-модель `digest` или `archi2likec4` синхронно с
-  кодом этих проектов? Никто. Модель устаревает в момент создания.
-* Bad, потому что это явно отклонено оператором; AC говорит
+* Good, because there is one central overview of all domains; easy to see for
+  one operator with one brain.
+* Bad, because pet projects lose their independence: to change
+  its own domain model, a target must open a PR to claude-mini.
+  This violates the basic decision "projects do not know about each other".
+* Bad, because claude-mini becomes a God repo responsible for
+  all of the operator's domains. Its volume grows in proportion to the number
+  of pet projects; none of them will get enough depth.
+* Bad, because by Principle 8 this is a 1000× margin: who will
+  keep the DDD model of `digest` or `archi2likec4` in sync with the
+  code of those projects? Nobody. The model is outdated the moment it is
+  created.
+* Bad, because it was explicitly rejected by the operator; the AC says
   "**Non-Goals:** Full DDD strategic design for every pet-project".
 
 ## Confirmation
 
-После принятия этого ADR и реализации в `/implement`:
+After this ADR is accepted and implemented in `/implement`:
 
-1. **`docs/domain/meta/overview.md` существует** и описывает
-   `meta-pipeline` BC: четыре aggregate roots, commands/events,
-   policies. RunbookExecution-секция помечена `status: draft`,
-   инвариантов нет.
-2. **`docs/domain/meta/vocabulary.md` существует** и содержит
-   ubiquitous language `meta-pipeline` (включая текущие термины
+1. **`docs/domain/meta/overview.md` exists** and describes the
+   `meta-pipeline` BC: four aggregate roots, commands/events,
+   policies. The RunbookExecution section is marked `status: draft` and
+   has no invariants.
+2. **`docs/domain/meta/vocabulary.md` exists** and contains the
+   ubiquitous language of `meta-pipeline` (including the current terms
    `FeatureRun`, `GovernanceRun`, `TwoVoiceReview`, `dod_state`,
-   `Advisor` и др. + новые draft-термины для RunbookExecution).
-3. **`docs/domain/context-map.md` существует** с Mermaid-диаграммой,
-   показывающей AACL-отношение `meta-pipeline BC ←AACL→ target BC`
-   и (TBD) отношение к `Session Continuity BC`.
-4. **`docs/runbooks/setup-target-domain.md` существует** и описывает,
-   как pet-проект разворачивает свой `docs/domain/` (внутри
-   собственного репо), как регистрирует target-схему, какие
-   артефакты meta ожидает.
-5. **`bootstrap/agents/domain-reviewer.md` обновлён** и знает о
-   `meta-pipeline` (4 агрегата, RunbookExecution draft) и о
-   существовании target BC за границей репо. Не валидирует
-   target-домен.
-6. **Существующие верхнеуровневые `docs/domain/vocabulary.md` и
-   `docs/domain/overview.md` мигрированы** (либо удалены, либо
-   redirect-stub'ы на `meta/`). Исключение: `docs/domain/session-
-   continuity/` (отдельный BC по ADR-0024) остаётся на своём месте.
-7. **Документация существующего ACL.** В `docs/domain/meta/overview.md`
-   §"ACL" перечислены три фрагмента: `bootstrap/scripts/plan-lint.sh`
-   (plan ADR-discipline), `bootstrap/hooks/pre-commit-governance.sh` +
+   `Advisor`, etc. + new draft terms for RunbookExecution).
+3. **`docs/domain/context-map.md` exists** with a Mermaid diagram
+   showing the AACL relationship `meta-pipeline BC ←AACL→ target BC`
+   and the (TBD) relationship to `Session Continuity BC`.
+4. **`docs/runbooks/setup-target-domain.md` exists** and describes
+   how a pet project sets up its `docs/domain/` (inside
+   its own repo), how it registers the target schema, and which
+   artifacts meta expects.
+5. **`bootstrap/agents/domain-reviewer.md` is updated** and knows about
+   `meta-pipeline` (4 aggregates, RunbookExecution draft) and about
+   the existence of the target BC beyond the repo boundary. It does not
+   validate the target domain.
+6. **The existing top-level `docs/domain/vocabulary.md` and
+   `docs/domain/overview.md` are migrated** (either deleted, or
+   redirect stubs to `meta/`). Exception: `docs/domain/session-
+   continuity/` (a separate BC per ADR-0024) stays where it is.
+7. **Documentation of the existing ACL.** `docs/domain/meta/overview.md`
+   §"ACL" lists the three fragments: `bootstrap/scripts/plan-lint.sh`
+   (plan ADR discipline), `bootstrap/hooks/pre-commit-governance.sh` +
    `commit-msg-governance.sh` (commit message + issue/ADR refs),
    `bootstrap/agents/domain-reviewer.md` (vocabulary/invariant drift).
-   Указан scope каждого и явно сказано, что консолидация — follow-up.
-8. **Follow-up issues созданы:**
-   * Event Storming для RunbookExecution — финализация state-machine
-     и инвариантов.
-   * Уточнение отношения `meta-pipeline ↔ Session Continuity`
-     (sibling/nested) — будущий ADR.
-   * Консолидация ACL в единый Python-модуль (или решение о
-     сохранении фрагментированной формы) — будущий ADR.
-9. **Ни один из четырёх инвариантов FeatureRun (ADR-0020) не
-   нарушен.** Cross-aggregate query DoD читается без изменений.
+   The scope of each is stated, and it says explicitly that consolidation is
+   a follow-up.
+8. **Follow-up issues are created:**
+   * Event Storming for RunbookExecution — finalisation of the state machine
+     and invariants.
+   * Clarification of the `meta-pipeline ↔ Session Continuity` relationship
+     (sibling/nested) — a future ADR.
+   * Consolidation of the ACL into a single Python module (or a decision to
+     keep the fragmented form) — a future ADR.
+9. **None of the four FeatureRun invariants (ADR-0020) is
+   violated.** The cross-aggregate DoD query reads unchanged.
    `SecurityReview`, `ReliabilityReview`, `advisor_critique`
-   остаются в FeatureRun.
+   stay in FeatureRun.
 
 ## Re-visit Trigger
 
 Re-open this decision when **any one** is true:
 
-* **Event Storming для RunbookExecution показал, что это не один
-  агрегат.** Если ES вскрывает, что RunbookExecution лучше сплитить
-  на два или объединить с другим существующим агрегатом — следующий
-  ADR пере-смотрит aggregate-набор `meta-pipeline`.
-* **Отношение `meta-pipeline ↔ Session Continuity BC` описывается
-  как nested, а не sibling.** Если follow-up принимает решение, что
-  Session Continuity находится «внутри» meta (например, Continuity
-  становится частью RunbookExecution), это ADR пере-смотрит
-  context-map.
-* **Target pet-проект требует от meta читать его доменные данные
-  напрямую.** Если возникает реальный use-case, где meta должен
-  заглянуть в target-домен (например, для специализированной
-  валидации или агрегации метрик), направление AACL Conformist
-  ломается. Следующий ADR ре-моделирует тип отношения.
-* **Фрагментация ACL становится maintenance liability.** Если
-  drift между `plan-lint.sh`, `pre-commit-governance.sh` и
-  `domain-reviewer` накапливается до уровня, где invariants
-  пересекаются с конфликтами или дублируются — приходит время
-  следующего ADR на консолидацию.
-* **Schema-миграция meta ломает downstream targets at scale.** Если
-  изменение meta-schema (формат plan.md, правила governance)
-  требует ручной миграции в более чем двух target-репо одновременно
-  — следующий ADR должен описать миграционный протокол (versioning,
+* **Event Storming for RunbookExecution showed that it is not one
+  aggregate.** If ES reveals that RunbookExecution is better split
+  into two or merged with another existing aggregate, the next
+  ADR revises the aggregate set of `meta-pipeline`.
+* **The `meta-pipeline ↔ Session Continuity BC` relationship is described
+  as nested, not sibling.** If the follow-up decides that
+  Session Continuity sits "inside" meta (for example, Continuity
+  becomes part of RunbookExecution), that ADR revises the
+  context map.
+* **A target pet project requires meta to read its domain data
+  directly.** If a real use case arises where meta has to
+  look into the target domain (for example, for specialised
+  validation or metric aggregation), the AACL Conformist direction
+  breaks. The next ADR remodels the relationship type.
+* **ACL fragmentation becomes a maintenance liability.** If
+  drift between `plan-lint.sh`, `pre-commit-governance.sh` and
+  `domain-reviewer` accumulates to the level where invariants
+  overlap with conflicts or are duplicated, it is time
+  for the next ADR, on consolidation.
+* **A meta schema migration breaks downstream targets at scale.** If
+  a change to the meta-schema (plan.md format, governance rules)
+  requires manual migration in more than two target repos at the same time,
+  the next ADR must describe a migration protocol (versioning,
   compatibility window, deprecation policy).
-* **Появляется второй pet-проект, повторяющий target-структуру.**
-  При наличии второго реального target (помимо `archi2likec4`),
-  пере-проверить, что Conformist-направление действительно работает
-  в обе стороны и target'ы не пытаются переговариваться через meta
-  как через Customer/Supplier.
+* **A second pet project appears that repeats the target structure.**
+  Once there is a second real target (besides `archi2likec4`),
+  re-check that the Conformist direction really works
+  both ways and that targets do not try to negotiate through meta
+  as if through Customer/Supplier.
 
 ## Links
 
-* GitHub issue #130 — Domain Layer Refactoring problem statement и
+* GitHub issue #130 — Domain Layer Refactoring problem statement and
   acceptance criteria.
 * `docs/decisions/0020-god-aggregate-sub-aggregate-extraction.md` —
-  предыдущая фиксация трёх aggregate roots внутри
-  `claude-mini-pipeline`. Этим ADR имя BC меняется на
-  `meta-pipeline`; структурный набор агрегатов и инварианты
-  сохраняются (см. §"Совместимость с ADR-0020").
+  the previous record of the three aggregate roots inside
+  `claude-mini-pipeline`. This ADR changes the BC name to
+  `meta-pipeline`; the structural set of aggregates and the invariants
+  are preserved (see §"Compatibility with ADR-0020").
 * `docs/decisions/0024-session-continuity-bc-and-state-schema.md` —
-  Session Continuity BC. Сохраняется как отдельный BC; точное
-  отношение к `meta-pipeline` BC — TBD в follow-up.
-* `docs/decisions/0007-read-only-critic-agents.md` — определение
-  read-only-критиков; `domain-reviewer` обновляется как следствие
-  этого ADR.
-* `docs/principles.md#4-знание-живёт-в-репо-в-репо-или-нигде` —
-  Principle 4: разные things получают разные имена в ubiquitous
+  Session Continuity BC. Preserved as a separate BC; the exact
+  relationship to the `meta-pipeline` BC is TBD in a follow-up.
+* `docs/decisions/0007-read-only-critic-agents.md` — definition of the
+  read-only critics; `domain-reviewer` is updated as a consequence of
+  this ADR.
+* `docs/principles.md#4-knowledge-lives-in-the-repo-in-the-repo-or-nowhere` —
+  Principle 4: different things get different names in the ubiquitous
   language.
-* `docs/principles.md#8-антихрупкость-по-домену-запас-2-3-не-1000` —
-  Principle 8: основание отказа от Option C.
-* `docs/principles.md#1-размытость--нарушение` — Principle 1:
-  основание отказа от Option B (двойной vocabulary при одном BC).
-* `docs/principles.md#что-значит-архитектурно-значимо` — три
-  триггера архитектурной значимости, срабатывающие здесь.
+* `docs/principles.md#8-antifragility-by-domain-a-2-3x-margin-not-1000x` —
+  Principle 8: the basis for rejecting Option C.
+* `docs/principles.md#1-vagueness-is-a-violation` — Principle 1:
+  the basis for rejecting Option B (double vocabulary with one BC).
+* `docs/principles.md#what-architecturally-significant-means-the-adr-trigger` — the three
+  architectural-significance triggers that fire here.
 * `docs/domain/overview.md` — current `claude-mini-pipeline` BC
-  overview; будет перенесён в `docs/domain/meta/overview.md` при
+  overview; will be moved to `docs/domain/meta/overview.md` during
   `/implement`.
-* `docs/domain/vocabulary.md` — current ubiquitous language; будет
-  перенесён в `docs/domain/meta/vocabulary.md` при `/implement`.
-* Verraes M. (2025) — формулировка «domains and BCs don't map 1
-  to 1»; источник постановки задачи.
-* DDD Europe 2025 / Synpulse8 AACL pattern — внешний reference на
-  AACL (Anti-Corruption Layer over Conformist) как тип отношения
-  между BC.
+* `docs/domain/vocabulary.md` — current ubiquitous language; will be
+  moved to `docs/domain/meta/vocabulary.md` during `/implement`.
+* Verraes M. (2025) — the statement "domains and BCs don't map 1
+  to 1"; the source of the problem statement.
+* DDD Europe 2025 / Synpulse8 AACL pattern — external reference for
+  AACL (Anti-Corruption Layer over Conformist) as a relationship type
+  between BCs.
 * `bootstrap/scripts/plan-lint.sh`, `bootstrap/hooks/pre-commit-
   governance.sh`, `bootstrap/hooks/commit-msg-governance.sh`,
-  `bootstrap/agents/domain-reviewer.md` — три фрагмента
-  существующего ACL (см. AC#4 reinterpretation).
+  `bootstrap/agents/domain-reviewer.md` — the three fragments of the
+  existing ACL (see AC#4 reinterpretation).

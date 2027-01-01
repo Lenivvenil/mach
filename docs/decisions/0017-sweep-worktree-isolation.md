@@ -46,7 +46,7 @@ cleanup <ticket-number>
 
 Slug is sanitised to lowercase alphanumeric + hyphen, truncated to 40 chars.
 
-Per `docs/principles.md §3` ("автоматизировать только низкорискованное"): the cleanup is deliberately explicit — the runner calls `cleanup`, it does not happen automatically on process exit. This keeps the destructive operation visible and auditable.
+Per `docs/principles.md §3` ("automate only low-risk"): the cleanup is deliberately explicit — the runner calls `cleanup`, it does not happen automatically on process exit. This keeps the destructive operation visible and auditable.
 
 **Reversibility:** reversible door. The script is a new file with no existing callers. Reverting requires updating Epic #44's runner to use a different isolation mechanism — a one-sprint migration once #44 ships, trivial before it does.
 

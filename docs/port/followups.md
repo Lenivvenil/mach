@@ -46,10 +46,10 @@ P2 findings and other deferred items from the port run (docs/port/PLAN.md §9). 
 - Proposed fix: say so in DEPLOY.md (P3) and print the resolved project in every report header.
 - Closed (#356): DEPLOY.md says `--project` resolves to the git top level; every report starts with the resolved project.
 
-## Optional git hook (ADR-0031 п. 9) not built
+## Optional git hook (ADR-0031 §9) not built
 - Source: P3
 - Severity: P2
-- What: ADR-0031 п. 9 makes a hook in `.git/hooks` an optional project item, off by default, for commits made by people. P3 does not build it: the plugin hook already checks every commit made from Claude, and no request for checking human commits exists yet.
+- What: ADR-0031 §9 makes a hook in `.git/hooks` an optional project item, off by default, for commits made by people. P3 does not build it: the plugin hook already checks every commit made from Claude, and no request for checking human commits exists yet.
 - Proposed fix: add a `git-hook` project item when a project asks for it; it installs a `commit-msg` hook that calls the plugin's check, through the same txn primitive.
 - Closed without an issue (#356): until a project asks for checking commits made by people.
 

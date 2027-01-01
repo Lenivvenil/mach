@@ -7,7 +7,7 @@
 
 ## Context and Problem Statement
 
-Pipeline in `CLAUDE.md:27-34` declares 6 agents in an agents table but does not wire any of them into pipeline stages. Invocation depends entirely on operator memory at the right moment. The gap was noticed 2026-04-24 during a session review that produced issue #53. Principle 4 ("Knowledge в инструментах, не в памяти") makes this structural, not incidental: if the pipeline does not encode agent invocations, they will not happen.
+Pipeline in `CLAUDE.md:27-34` declares 6 agents in an agents table but does not wire any of them into pipeline stages. Invocation depends entirely on operator memory at the right moment. The gap was noticed 2026-04-24 during a session review that produced issue #53. Principle 4 ("Knowledge in tools, not in memory") makes this structural, not incidental: if the pipeline does not encode agent invocations, they will not happen.
 
 ## Decision Drivers
 

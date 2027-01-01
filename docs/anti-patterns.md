@@ -1,11 +1,11 @@
 # Anti-patterns
 
-Накопленный реестр ленивых решений, которые LLM воспроизводит повторно.
-Источник записей — реактивные пинки оператора (Принцип 4).
+An accumulated registry of lazy solutions that LLMs reproduce again and again.
+The source of the entries is the operator's reactive kicks (Principle 4).
 
-**Как добавить запись:** при каждом manual catch — добавить строку в Ranked summary и раздел ниже в том же коммите. Формат: заполни все шесть полей (Pattern, Frequency, Severity, Detectability, Detector, Example, Fix); выставь Score по формуле; пересортируй Ranked summary по убыванию Score.
+**How to add an entry:** on every manual catch, add a row to the Ranked summary and a section below in the same commit. Format: fill in all seven fields (Pattern, Frequency, Severity, Detectability, Detector, Example, Fix); set the Score by the formula; re-sort the Ranked summary by descending Score.
 
-*Роль `adversarial-critic` (`plugin/agents/adversarial-critic.md`, issue #123) читает этот файл при каждом вызове.*
+*The `adversarial-critic` role (`plugin/agents/adversarial-critic.md`, issue #123) reads this file on every call.*
 
 ---
 
@@ -167,8 +167,8 @@ note it as scope expansion, not deferral.
 **Detector:** `advisor()` pre-check (Principle 1 mandate) + deterministic gate
 `bootstrap/scripts/hedging-lint.sh` (issue #136): semgrep rules in
 `.semgrep/hedging.yml` block commit when `plan.md`, `STATE.md`, or ADR files
-contain `maybe/possibly/could/might/perhaps` or `depends`-без-ветвления.
-Detectability снижена с 3 до 1 — gate теперь механический.
+contain `maybe/possibly/could/might/perhaps` or `depends`-without-branching.
+Detectability lowered from 3 to 1: the gate is now mechanical.
 
 **Example:**  
 plan.md §4: "The hook could use either `exit 0` or `exit 1` depending on
@@ -187,21 +187,21 @@ plan pre-check; fix plan.md before /implement.
 
 **Frequency:** 2 | **Severity:** 4 | **Detectability:** 3 | **Score:** 15
 
-**Detector:** `reliability-reviewer` и `advisor()` на phase "pre-implementation".
-Нет детерминистического gate — паттерн требует понимания конвенции кодовой базы.
+**Detector:** `reliability-reviewer` and `advisor()` in the "pre-implementation" phase.
+There is no deterministic gate: the pattern requires understanding the codebase convention.
 
 **Example:**
-План говорит «если semgrep не установлен — WARNING и exit 0».
-Существующий код кодовой базы: `jq` не найден → `exit 2` (deny), `verify.sh`
-tool missing → `LAYER1_FAILED` (не exit 0). LLM пишет мягкое поведение там
-где конвенция жёсткая. Reliability-reviewer поймал на `/review`; без него
-missing-wrapper молча bypassed Principle 1 enforcement.
+The plan says "if semgrep is not installed, WARNING and exit 0".
+Existing code in the codebase: `jq` not found → `exit 2` (deny), `verify.sh`
+tool missing → `LAYER1_FAILED` (not exit 0). The LLM writes soft behaviour where
+the convention is hard. Reliability-reviewer caught it at `/review`; without it
+the missing-wrapper silently bypassed Principle 1 enforcement.
 
 **Fix:**
-Перед реализацией нового gate — прочитать существующие gate'ы и сверить
-fail-mode. В этой кодовой базе: missing required tool = deny/fail, не warn.
-Спросить: «если этот инструмент отсутствует, что делают соседние gate'ы?»
-Скопировать их паттерн, не изобретать свой.
+Before implementing a new gate, read the existing gates and compare the
+fail-mode. In this codebase: missing required tool = deny/fail, not warn.
+Ask: "if this tool is missing, what do the neighbouring gates do?"
+Copy their pattern, do not invent your own.
 
 ---
 

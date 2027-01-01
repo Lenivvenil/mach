@@ -9,113 +9,113 @@
 
 Relates to: #14
 
-Первый реальный прогон `/feature` обнажил рассинхрон между документом и рантаймом: `CLAUDE.md` и `.claude/commands/feature.md` декларируют PR-based flow (step 11: `gh pr create`), но фактический запуск закоммитил напрямую в `main`, потому что feature-ветка никогда не создавалась. `gh pr create` из `main → main` предсказуемо упал. Проект — solo dev + AI-assisted pipeline; нужно решить, какой из двух флоу является каноничным, и выровнять код/доки под него. Решение архитектурно-значимо: меняет Definition of Done (`docs/principles.md#definition-of-done` уже предполагает PR), governance hook (`ADR-0004`), и три runbook'а.
+The first real run of `/feature` exposed a mismatch between the document and the runtime: `CLAUDE.md` and `.claude/commands/feature.md` declare a PR-based flow (step 11: `gh pr create`), but the actual run committed directly to `main` because the feature branch was never created. `gh pr create` from `main → main` predictably failed. The project is solo dev + AI-assisted pipeline; we need to decide which of the two flows is canonical and align the code/docs with it. The decision is architecturally significant: it changes the Definition of Done (`docs/principles.md#definition-of-done` already assumes a PR), the governance hook (`ADR-0004`), and three runbooks.
 
 ## Decision Drivers
 
-* **Согласованность документ↔рантайм.** DoD, `/feature`, runbook уже написаны под PR-flow. Любое решение должно выровнять все три слоя.
-* **Reversibility.** Насколько дёшево откатить плохое изменение до того, как оно попало в публичную историю `main`.
-* **Ceremony-per-task cost.** Сколько шагов человек делает на каждую задачу. Solo dev чувствителен к friction больше, чем team.
-* **Enforceability governance'а.** Hook должен детерминированно блокировать нарушения; полагаться на дисциплину solo — неустойчиво (третья директива `docs/principles.md` §3: автоматизировать только низкорискованное).
-* **Готовность к росту ≥2 контрибьюторов.** Смена флоу позже дороже, чем решение один раз сейчас.
-* **Стоимость CI.** Flow, полагающийся на PR-ворота, требует работающего CI; без required checks PR-merge превращается в формальность.
+* **Document↔runtime consistency.** The DoD, `/feature` and the runbook are already written for the PR flow. Any decision must align all three layers.
+* **Reversibility.** How cheap it is to roll back a bad change before it gets into the public history of `main`.
+* **Ceremony-per-task cost.** How many steps the human takes for each task. A solo dev is more sensitive to friction than a team.
+* **Enforceability of governance.** The hook must block violations deterministically; relying on solo discipline is not sustainable (third directive, `docs/principles.md` §3: automate only low-risk).
+* **Readiness to grow to ≥2 contributors.** Changing the flow later costs more than deciding once now.
+* **CI cost.** A flow that relies on PR gates requires working CI; without required checks a PR merge turns into a formality.
 
 ## Considered Options
 
-* **Option A: main-only commit flow.** `/review` + `/codex-review` — единственные ворота; после них `git commit` на `main` + `git push`. Никакой feature-ветки, никакого PR. Issue закрывается по `Closes #NNN` в commit message.
-* **Option B: feature-branch + PR flow (canonical).** На каждый task — отдельная ветка `feat/<slug>-<issue>`; после `/review`+`/codex-review` — `gh pr create`; auto-merge при зелёном CI. Текущее заявленное поведение.
-* **Option C: feature-branch + fast-forward merge without PR.** Компромисс: ветка создаётся (reversibility до push + изолированная история), но merge идёт `git merge --ff-only` локально, без `gh pr create`. Отпадает CI-gate и PR UI, остаётся структура истории.
+* **Option A: main-only commit flow.** `/review` + `/codex-review` are the only gates; after them `git commit` on `main` + `git push`. No feature branch, no PR. The issue is closed by `Closes #NNN` in the commit message.
+* **Option B: feature-branch + PR flow (canonical).** A separate branch `feat/<slug>-<issue>` for each task; after `/review`+`/codex-review` — `gh pr create`; auto-merge when CI is green. The currently declared behaviour.
+* **Option C: feature-branch + fast-forward merge without PR.** A compromise: a branch is created (reversibility before push + isolated history), but the merge is a local `git merge --ff-only`, without `gh pr create`. The CI gate and PR UI drop out, the history structure stays.
 
 ## Decision Outcome
 
 Chosen option: **Option B (feature-branch + PR flow)**. **Reversibility classification: reversible door** — the decision can be walked back to Option A at any time while the project remains solo; it becomes a one-way door at ≥2 contributors (see Re-visit Trigger #1).
 
-Обоснование: документированный контракт проекта (`docs/principles.md` DoD пп. "CI зелёный на всех required jobs" и "PR body ссылается на issue и ADR"; `CLAUDE.md` hard rule #3 "Cross-ref в PR"; `/feature` step 11; `docs/runbooks/feature-pipeline.md` §10) уже предполагает PR-flow на трёх уровнях. Сбой в runtime — это drift, не ошибка контракта. Выравнивание runtime к документу дешевле, чем переписывание документа, DoD, и runbook под Option A, и сохраняет готовность к multi-contributor без миграции. Ссылка на принципы: четвёртая директива (`docs/principles.md` §4 «Knowledge в инструментах, не в памяти») — PR-артефакт в GitHub — это durable knowledge с threaded review, advisor/codex findings прикрепляются к PR-комментам и переживают сессию; main-only flow теряет этот слой. Уникальность репо («проект документирует и устанавливает сам себя») усиливает: pipeline должен уметь произвести любой артефакт — в том числе PR для самого себя.
+Rationale: the project's documented contract (`docs/principles.md` DoD items "CI is green on all required jobs" and "PR body references the issue and ADR"; `CLAUDE.md` hard rule #3 "Cross-ref in PR"; `/feature` step 11; `docs/runbooks/feature-pipeline.md` §10) already assumes the PR flow at three levels. The runtime failure is drift, not a contract error. Aligning the runtime with the document is cheaper than rewriting the document, the DoD and the runbook for Option A, and it keeps readiness for multi-contributor without a migration. Reference to the principles: the fourth directive (`docs/principles.md` §4 "Knowledge in tools, not in memory") — a PR artifact in GitHub is durable knowledge with threaded review, advisor/codex findings are attached to PR comments and outlive the session; the main-only flow loses this layer. The repo's uniqueness ("the project documents and installs itself") reinforces this: the pipeline must be able to produce any artifact, including a PR for itself.
 
-Option A отклонён как рационализация текущего runtime-сбоя: «раз упало на PR, давайте уберём PR». Это инверсия причинности. Option C отклонён как полумера — он даёт reversibility, но не даёт threaded review, CI-gate, или артефакт для future archaeology; экономия 1 шага (`gh pr create`) не оправдывает потерю.
+Option A is rejected as a rationalisation of the current runtime failure: "it failed on the PR once, so let's remove the PR". This inverts causality. Option C is rejected as a half-measure — it gives reversibility, but it gives no threaded review, no CI gate, and no artifact for future archaeology; saving 1 step (`gh pr create`) does not justify the loss.
 
 ### Positive Consequences
 
-* Runtime выравнивается с уже написанным контрактом — никакой ретро-правки DoD, `CLAUDE.md`, runbook.
-* Reversibility: ошибочную ветку можно закрыть без merge; плохой `main`-commit откатывается только force-push или revert-коммитом (hostile к archaeology).
-* Advisor/codex-review findings живут на PR-странице как threaded comments — durable knowledge, соответствует 4-й директиве.
-* CI gate срабатывает до попадания в `main`; `required checks` делают DoD-пункт «CI зелёный» enforceable, а не аспирационным.
-* Zero migration cost при переходе к ≥2 контрибьютора.
+* The runtime is aligned with the contract already written — no retroactive edits to the DoD, `CLAUDE.md` or the runbook.
+* Reversibility: a wrong branch can be closed without merging; a bad `main` commit can be rolled back only by force-push or a revert commit (hostile to archaeology).
+* Advisor/codex-review findings live on the PR page as threaded comments — durable knowledge, in line with the 4th directive.
+* The CI gate fires before anything gets into `main`; `required checks` make the DoD item "CI is green" enforceable rather than aspirational.
+* Zero migration cost on the move to ≥2 contributors.
 
 ### Negative Consequences
 
-* **+2–3 шага на каждую задачу:** `git checkout -b`, `gh pr create`, `gh pr merge`. Для solo dev с 5–10 задач/неделю — 10–30 дополнительных действий; на длинной дистанции создаёт усталость и соблазн срезать.
-* **Требует изменения governance hook (`ADR-0004`):** добавить правило «deny commit when `branch == main`», иначе защита только декларативная. Hook amendment входит в scope этого PR (#14) — отдельный ADR не нужен.
-* **Требует рабочего CI с required checks.** Если CI нет / он сломан / он медленный — PR-merge деградирует в rubber-stamp. Сейчас CI в репо в зачаточном состоянии — факт, который нужно закрыть параллельно, иначе PR-flow даёт false sense of safety.
-* **Auto-merge на Claude Max solo — ceremonial theatre.** «Сам себе ревьювер» через PR UI — это cosplay командного процесса; риск, что оператор начнёт мерджить не читая, потому что «всё равно мои же коммиты». Mitigation — advisor и codex-review должны реально отрабатывать до merge; если они skip'аются, PR-flow теряет смысл.
-* **`/implement` нужно явно учить создавать ветку до первого edit.** Забыть — значит воспроизвести текущий баг; требуется enforcement (hook "not on main" ловит это после факта, но лучше early-fail в `/implement` Phase 1).
+* **+2–3 steps for every task:** `git checkout -b`, `gh pr create`, `gh pr merge`. For a solo dev with 5–10 tasks/week that is 10–30 extra actions; over the long run it creates fatigue and a temptation to cut corners.
+* **Requires a change to the governance hook (`ADR-0004`):** add the rule "deny commit when `branch == main`", otherwise the protection is only declarative. The hook amendment is in scope of this PR (#14) — no separate ADR is needed.
+* **Requires working CI with required checks.** If there is no CI / it is broken / it is slow, the PR merge degrades into a rubber stamp. CI in the repo is currently in its infancy — a fact that has to be closed in parallel, otherwise the PR flow gives a false sense of safety.
+* **Auto-merge on solo Claude Max is ceremonial theatre.** "My own reviewer" through the PR UI is cosplay of a team process; the risk is that the operator starts merging without reading, because "they are my own commits anyway". Mitigation — advisor and codex-review must actually run before merge; if they are skipped, the PR flow loses its meaning.
+* **`/implement` must be explicitly taught to create a branch before the first edit.** Forgetting this means reproducing the current bug; enforcement is required (the "not on main" hook catches this after the fact, but an early fail in `/implement` Phase 1 is better).
 
 ## Pros and Cons of the Options
 
 ### Option A: main-only commit flow
 
-* Good, потому что минимальная ceremony — 1 команда `git commit` вместо 3.
-* Good, потому что нет зависимости от CI/PR-UI — работает офлайн.
-* Good, потому что honest для solo: никакой cosplay «командного review».
-* Bad, потому что теряется reversibility — плохой commit уже в публичной истории; revert ≠ never-happened.
-* Bad, потому что конфликтует с `docs/principles.md` DoD (CI, PR body, Closes, Implements-ADR) — требует переписывания DoD, `CLAUDE.md` hard rule #3, `/feature` step 11, `docs/runbooks/feature-pipeline.md` §10, `.github/pull_request_template.md`. Doc-surface impact значительно больше, чем «3 файла».
-* Bad, потому что governance hook (`ADR-0004`) полагается на `branch` как источник issue-ref; при `branch == main` issue-ref обязателен **только** в message — забыл `#NNN` = hard block, и это станет частой блокировкой.
-* Bad, потому что advisor/codex findings теряют durable surface (нет PR-комментов) — остаются только в локальной сессии Claude. Регресс против 4-й директивы.
-* Bad, потому что миграция к ≥2 контрибьюторам требует полного reverse решения.
+* Good, because of minimal ceremony — 1 command `git commit` instead of 3.
+* Good, because there is no dependency on CI/PR UI — works offline.
+* Good, because it is honest for solo: no cosplay of "team review".
+* Bad, because reversibility is lost — the bad commit is already in public history; revert ≠ never-happened.
+* Bad, because it conflicts with the `docs/principles.md` DoD (CI, PR body, Closes, Implements-ADR) — it requires rewriting the DoD, `CLAUDE.md` hard rule #3, `/feature` step 11, `docs/runbooks/feature-pipeline.md` §10, `.github/pull_request_template.md`. The doc-surface impact is considerably larger than "3 files".
+* Bad, because the governance hook (`ADR-0004`) relies on `branch` as the source of the issue-ref; when `branch == main` the issue-ref is mandatory **only** in the message — forgetting `#NNN` = hard block, and this will become a frequent block.
+* Bad, because advisor/codex findings lose their durable surface (no PR comments) — they remain only in the local Claude session. A regression against the 4th directive.
+* Bad, because migration to ≥2 contributors requires a full reversal of the decision.
 
 ### Option B: feature-branch + PR flow (chosen)
 
-* Good, reversibility до push + до merge.
-* Good, durable artefact (PR) с threaded review — 4-я директива.
-* Good, CI-gate enforceable, а не декларативный.
-* Good, zero rewrite действующих доков (DoD, runbook, `/feature`).
-* Good, готовность к multi-contributor без миграции.
-* Bad, +2–3 шага на task; solo dev friction.
-* Bad, требует поправки hook'а («not on main») и обучения `/implement` создавать ветку.
-* Bad, требует минимального рабочего CI; без него PR-flow — театр.
-* Bad, auto-merge solo = self-review; нужен явный guardrail что advisor/codex отработали.
-* Bad, форж-lock-in: `gh pr create`, auto-merge, PR-template жёстко привязывают pipeline к GitHub; миграция на GitLab/Gitea/Forgejo потребует переписывания команд и runbook'ов.
+* Good, reversibility before push + before merge.
+* Good, a durable artefact (PR) with threaded review — 4th directive.
+* Good, the CI gate is enforceable, not declarative.
+* Good, zero rewrite of existing docs (DoD, runbook, `/feature`).
+* Good, readiness for multi-contributor without a migration.
+* Bad, +2–3 steps per task; solo dev friction.
+* Bad, requires amending the hook ("not on main") and teaching `/implement` to create a branch.
+* Bad, requires minimally working CI; without it the PR flow is theatre.
+* Bad, solo auto-merge = self-review; an explicit guardrail is needed that advisor/codex have run.
+* Bad, forge lock-in: `gh pr create`, auto-merge and the PR template tie the pipeline hard to GitHub; migration to GitLab/Gitea/Forgejo will require rewriting commands and runbooks.
 
 ### Option C: feature-branch + fast-forward merge without PR
 
-* Good, reversibility до локального merge (можно удалить ветку).
-* Good, изолированная история до готовности.
-* Good, экономит 2 шага по сравнению с B (нет `gh pr create`/`gh pr merge`).
-* Good, не требует CI — как и A.
-* Bad, теряет durable review artefact — ветка удаляется, комментариев нет.
-* Bad, не enforceable CI-gate — как A.
-* Bad, гибрид, который документируется сложнее, чем каждый из чистых вариантов.
-* Bad, всё равно требует hook-правила «not on main» и обучения `/implement` ветке — стоимость как у B, польза как у A.
+* Good, reversibility before the local merge (the branch can be deleted).
+* Good, isolated history until ready.
+* Good, saves 2 steps compared to B (no `gh pr create`/`gh pr merge`).
+* Good, does not require CI — same as A.
+* Bad, loses the durable review artefact — the branch is deleted, there are no comments.
+* Bad, no enforceable CI gate — same as A.
+* Bad, a hybrid that is harder to document than either of the pure options.
+* Bad, still requires the "not on main" hook rule and teaching `/implement` about the branch — the cost of B, the benefit of A.
 
 ## Confirmation
 
-Критерии валидации решения после принятия:
+Criteria for validating the decision after acceptance:
 
-1. **Runtime match.** Следующий реальный прогон `/feature <N>` завершается merged PR, а не commit в `main`. Проверка: `git log main --first-parent -5` показывает merge-commits, не direct commits.
-2. **Hook enforcement.** Rule 4 добавлена в `bootstrap/hooks/pre-commit-governance.sh`: `if branch == "main" && msg не matching ^(chore|build):.*\b(bootstrap|initial)\b: deny`. После merge запустить `./bootstrap/universal-setup.sh --install` для обновления установленного hook'а. Smoke-test (как в ADR-0004) с `main` checkout и плохим input'ом — exit 2.
-3. **`/implement` early-fail.** `.claude/commands/implement.md` Phase 1 явно включает `git checkout -b feat/<slug>-<issue>` как первый шаг; если ветка уже `main` — STOP.
-4. **Runbook sync.** `docs/runbooks/feature-pipeline.md` §5 (Implementation) упоминает создание ветки; §10 остаётся как есть.
-5. **Ceremony budget.** Через 30 дней проверить skip-rate PR-ceremony. Если skip-rate >20% за месяц → см. Re-visit Trigger #4.
-6. **Forge-abstraction audit.** Все GitHub-specific команды (`gh pr create`, `gh pr merge`, `gh pr view`, PR-template) перечислены в `docs/runbooks/feature-pipeline.md` §11 «Forge lock-in surface». Цель — при будущей миграции forge scope замены известен заранее, а не обнаруживается по ошибкам.
+1. **Runtime match.** The next real run of `/feature <N>` ends with a merged PR, not a commit to `main`. Check: `git log main --first-parent -5` shows merge commits, not direct commits.
+2. **Hook enforcement.** Rule 4 is added to `bootstrap/hooks/pre-commit-governance.sh`: `if branch == "main" && msg not matching ^(chore|build):.*\b(bootstrap|initial)\b: deny`. After merge, run `./bootstrap/universal-setup.sh --install` to update the installed hook. Smoke test (as in ADR-0004) with a `main` checkout and a bad input — exit 2.
+3. **`/implement` early-fail.** `.claude/commands/implement.md` Phase 1 explicitly includes `git checkout -b feat/<slug>-<issue>` as the first step; if the branch is already `main` — STOP.
+4. **Runbook sync.** `docs/runbooks/feature-pipeline.md` §5 (Implementation) mentions branch creation; §10 stays as is.
+5. **Ceremony budget.** After 30 days, check the PR-ceremony skip rate. If the skip rate is >20% in a month → see Re-visit Trigger #4.
+6. **Forge-abstraction audit.** All GitHub-specific commands (`gh pr create`, `gh pr merge`, `gh pr view`, the PR template) are listed in `docs/runbooks/feature-pipeline.md` §11 "Forge lock-in surface". The goal is that on a future forge migration the replacement scope is known in advance, not discovered through errors.
 
 ## Re-visit Trigger
 
-Решение пересматривается при выполнении хотя бы одного:
+The decision is revisited when at least one of the following holds:
 
-* **Рост до ≥2 контрибьюторов.** Option A/C становятся невалидны — Option B единственный вариант, ADR закрывается как «superseded by reality».
-* **CI становится медленнее 60 сек на merge И <1 revert в месяц за 3 месяца подряд.** PR-gate перестаёт окупаться — пересмотр в пользу C.
-* **Claude Code получает native governance для workflow (branch policy в `settings.json`).** Hook-правила мигрируют туда, формулировка ADR обновляется.
-* **Skip-рейт PR-ceremony >20% за месяц** (оператор коммитит напрямую в main в обход pipeline). Значит friction реально превышает ценность — честно пересмотреть в пользу A, не делая вид что всё работает.
-* **Миграция с GitHub на другой forge.** Лок-ин материализуется — ADR пересматривается с учётом tooling нового forge.
+* **Growth to ≥2 contributors.** Options A/C become invalid — Option B is the only option, the ADR is closed as "superseded by reality".
+* **CI becomes slower than 60 sec per merge AND <1 revert per month for 3 months in a row.** The PR gate stops paying off — reconsider in favour of C.
+* **Claude Code gets native governance for workflow (branch policy in `settings.json`).** The hook rules migrate there, the ADR wording is updated.
+* **PR-ceremony skip rate >20% in a month** (the operator commits directly to main, bypassing the pipeline). That means friction really does exceed the value — honestly reconsider in favour of A, without pretending that everything works.
+* **Migration from GitHub to another forge.** The lock-in materialises — the ADR is revisited with the new forge's tooling in mind.
 
 ## Links
 
-* `0004-governance-via-prehook.md` — governance hook; требует поправки «deny commit on main» при принятии Option B.
-* `0002-pipeline-over-fanout.md` — single-author pipeline; neither option conflicts, но Option B сохраняет invariant «один автор на PR».
-* `0005-two-voice-review-codex-plus.md` — Claude + Codex review; findings лучше living в PR-комментах (B) чем в эфемерной сессии (A/C).
-* `../principles.md#definition-of-done` — уже предполагает PR-flow; Option A требует его правки.
-* `../principles.md#что-значит-архитектурно-значимо` — смена модели безопасности/процесса merge попадает под «ограничение, которое трудно снять через 6 месяцев».
-* `../runbooks/feature-pipeline.md` §10 — должен остаться как есть при B, переписан при A.
-* `.claude/commands/feature.md` step 11 — `gh pr create` остаётся при B, удаляется при A.
-* `.claude/commands/implement.md` — Phase 1 дополняется `git checkout -b` при B/C.
-* Issue #14 — acceptance criteria этого ADR.
+* `0004-governance-via-prehook.md` — governance hook; needs the "deny commit on main" amendment if Option B is accepted.
+* `0002-pipeline-over-fanout.md` — single-author pipeline; neither option conflicts, but Option B preserves the invariant "one author per PR".
+* `0005-two-voice-review-codex-plus.md` — Claude + Codex review; findings are better off living in PR comments (B) than in an ephemeral session (A/C).
+* `../principles.md#definition-of-done` — already assumes the PR flow; Option A requires editing it.
+* `../principles.md#what-architecturally-significant-means-the-adr-trigger` — changing the security model/merge process falls under "a constraint that is hard to lift 6 months later".
+* `../runbooks/feature-pipeline.md` §10 — must stay as is under B, rewritten under A.
+* `.claude/commands/feature.md` step 11 — `gh pr create` stays under B, is removed under A.
+* `.claude/commands/implement.md` — Phase 1 gains `git checkout -b` under B/C.
+* Issue #14 — acceptance criteria of this ADR.

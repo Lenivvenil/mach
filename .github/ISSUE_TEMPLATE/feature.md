@@ -1,6 +1,6 @@
 ---
 name: Feature
-about: Новая функциональность
+about: Something new
 labels: ["type:feature", "needs-triage"]
 ---
 

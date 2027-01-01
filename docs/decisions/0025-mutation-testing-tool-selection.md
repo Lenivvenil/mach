@@ -31,17 +31,17 @@ before `/implement` on issue #134:
    `.github/workflows/` plus a `bootstrap/templates/mutation.yml` shipped
    via `--target`.
 
-The decision meets `docs/principles.md#что-значит-архитектурно-значимо` on
+The decision meets `docs/principles.md#what-architecturally-significant-means-the-adr-trigger` on
 two counts. First, three new infrastructural components enter the pipeline
 at once (mutmut, Stryker, cargo-mutants) — the ADR-trigger criterion
-"выбирается инфраструктурный компонент" fires three times. Second, the
+"an infrastructure component is chosen" fires three times. Second, the
 chosen mutation-score targets (≥80% goal, ≥60% gate) become the
 cross-cutting baseline across every consuming pet-project; raising either
 later requires every consumer driven to the baseline to be re-baselined,
-satisfying "принимается ограничение, которое будет трудно снять через
-6 месяцев."
+satisfying "a constraint is accepted that will be hard to lift in
+6 months."
 
-`docs/synthesis/2026-04-29-pipeline-restructuring.md` (Раздел B, ticket
+`docs/synthesis/2026-04-29-pipeline-restructuring.md` (Section B, ticket
 #17) carries the rationale and tool-selection inputs for this decision but
 is not itself a decision record — it has no Considered Options table, no
 Consequences section, no Confirmation, no Re-visit Trigger. Per Principle 4
@@ -612,7 +612,7 @@ Reconsider this decision when **any** of the following becomes true:
   reconsidered.
 * **Two consecutive `/gate-audit` runs report the mutation-testing
   gate as ROI < 0.2** (per the operational rule in
-  `docs/principles.md` "Gate ROI обязателен"). The gate is removed
+  `docs/principles.md` "Gate ROI is mandatory"). The gate is removed
   or restructured per the audit's recommendation.
 
 ## Out of Scope
@@ -686,7 +686,7 @@ Reconsider this decision when **any** of the following becomes true:
   obviously be wrong," mutation testing catches "tests that wouldn't
   notice if the code were wrong."
 * External: `docs/synthesis/2026-04-29-pipeline-restructuring.md`
-  Раздел B ticket #17 — synthesis document motivating tool selection
+  Section B ticket #17 — synthesis document motivating tool selection
   and the weekly-cron cadence; consumed as input, not a decision
   record itself.
 * External: arxiv 2102.11378 — Google "Practical Mutation Testing

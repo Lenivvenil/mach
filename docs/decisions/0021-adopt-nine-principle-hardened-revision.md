@@ -30,13 +30,13 @@ interception/continuity contract that fixes hand-off as a three-level artefact
 obligation (P9).
 
 The DRAFT is a replacement of the principles list, but it does **not** include
-three operational sections from the current file: `Definition of Done`, "что
-значит архитектурно-значимо", and "что значит нетривиальная задача". The DRAFT
+three operational sections from the current file: `Definition of Done`, "what
+'architecturally significant' means", and "what 'nontrivial task' means". The DRAFT
 also references `docs/anti-patterns.md`, which does not yet exist. The DRAFT
 itself states that its final merge passes through `/adr` operator authority, so
 this ADR is the instrument that closes both questions.
 
-The decision is architecturally significant per `docs/principles.md#что-значит-архитектурно-значимо`:
+The decision is architecturally significant per `docs/principles.md#what-architecturally-significant-means-the-adr-trigger`:
 it imposes a constraint that will be hard to remove inside six months — every
 new ADR, every domain edit, every gate is written against this list.
 
@@ -61,7 +61,7 @@ new ADR, every domain edit, every gate is written against this list.
   hidden.
 * **`docs/anti-patterns.md` is referenced by P4 but does not exist.** Merging a
   principle that names a non-existent file is a self-inflicted P1 violation
-  ("размытость — нарушение") on day one. The ADR must decide who creates the
+  ("vagueness is a violation") on day one. The ADR must decide who creates the
   stub and when.
 
 ## Considered Options
@@ -72,7 +72,7 @@ new ADR, every domain edit, every gate is written against this list.
 
 ## Decision Outcome
 
-Chosen option: **Option A — adopt the DRAFT verbatim, carry the three operational sections (`Definition of Done`, "архитектурно-значимо", "нетривиальная задача") forward into `docs/principles.md` without modification**, because it is the only option that (a) respects the DRAFT as the substantive output of the 2026-04-29 interview without re-editing it, (b) preserves every existing cross-reference URL fragment so `CLAUDE.md:20` and the four `docs/domain/overview.md` references stay green, and (c) keeps the implementation PR's blast radius to a single file. Reconciling the carry-over sections with P7–P9 (Option B) is interpretation work that should follow the first one to two ADRs that actually invoke P7 or P8 — empirically grounding the reconciliation rather than guessing at it. Splitting the file (Option C) is correct long-term separation of concerns but breaks every cross-reference simultaneously and is properly a separate decision.
+Chosen option: **Option A — adopt the DRAFT verbatim, carry the three operational sections (`Definition of Done`, "architecturally significant", "nontrivial task") forward into `docs/principles.md` without modification**, because it is the only option that (a) respects the DRAFT as the substantive output of the 2026-04-29 interview without re-editing it, (b) preserves every existing cross-reference URL fragment so `CLAUDE.md:20` and the four `docs/domain/overview.md` references stay green, and (c) keeps the implementation PR's blast radius to a single file. Reconciling the carry-over sections with P7–P9 (Option B) is interpretation work that should follow the first one to two ADRs that actually invoke P7 or P8 — empirically grounding the reconciliation rather than guessing at it. Splitting the file (Option C) is correct long-term separation of concerns but breaks every cross-reference simultaneously and is properly a separate decision.
 
 The ADR also resolves three sub-questions:
 
@@ -80,9 +80,9 @@ The ADR also resolves three sub-questions:
 
 2. **P8's scope of application is forward-only.** P8's seven-dimension operational maturity gate binds decisions taken **after this ADR merges**. Existing ADRs (0001–0020) continue under the operational conventions in force when they were written; they are not retroactively non-compliant. An ADR that pre-dates this one may be voluntarily reopened to add a P8 gate articulation, but it is not required. This avoids gate-inflation backwash across the existing decision record.
 
-3. **The DRAFT's preamble paragraph is removed in the implementation PR.** The DRAFT opens with a meta-comment ("Эта редакция — выход интервью research-Claude от 2026-04-29...") that is appropriate for a hand-off artefact, not for the live `docs/principles.md`. The merged file opens with the same one-line contract sentence as today: *"Этот документ — контракт. Каждое решение сверяется с ним; каждое нарушение должно быть осознанным и зафиксированным в ADR."*
+3. **The DRAFT's preamble paragraph is removed in the implementation PR.** The DRAFT opens with a meta-comment ("This revision is the output of the research-Claude interview of 2026-04-29...") that is appropriate for a hand-off artefact, not for the live `docs/principles.md`. The merged file opens with the same one-line contract sentence as today: *"This document is a contract. Every decision is checked against it; every violation must be deliberate and recorded in an ADR."*
 
-The principle renumbering is preserved as in the DRAFT: nine principles, then `Definition of Done`, then the two trigger-criteria sections, then the `Operational rules (НЕ принципы)` block from the DRAFT's tail. Carry-over sections retain their current heading text so URL fragments survive byte-identically.
+The principle renumbering is preserved as in the DRAFT: nine principles, then `Definition of Done`, then the two trigger-criteria sections, then the `Operational rules (NOT principles)` block from the DRAFT's tail. Carry-over sections retain their current heading text so URL fragments survive byte-identically.
 
 ### Positive Consequences
 
@@ -95,11 +95,11 @@ The principle renumbering is preserved as in the DRAFT: nine principles, then `D
 
 ### Negative Consequences
 
-* **Soft-reference drift in nine prior ADRs.** ADRs 0002, 0005, 0007, 0012, 0013, 0014, 0015, 0017, 0019 reference principles by old prose names ("Красные флаги", "Душный напарник", "Автоматизировать только низкорискованное"). None are hyperlinks, so none break — but new readers will find a name in an ADR that does not appear in `docs/principles.md`. A targeted rename audit is deferred to a follow-on issue.
+* **Soft-reference drift in nine prior ADRs.** ADRs 0002, 0005, 0007, 0012, 0013, 0014, 0015, 0017, 0019 reference principles by old prose names ("Red flags", "Pedantic partner", "Automate only low-risk"). None are hyperlinks, so none break — but new readers will find a name in an ADR that does not appear in `docs/principles.md`. A targeted rename audit is deferred to a follow-on issue.
 * **Carry-over sections were written against the old six-principle vocabulary.** The ADR-trigger list does not mention P7 (vendor lock-in for an artefact) or P8 (operational-maturity gap on a domain-critical path), and the nontrivial-task list does not require explicit operational gate articulation. The latent inconsistency is accepted in this ADR and queued for the audit triggered after the first two P7/P8-invoking ADRs merge (see Re-visit Trigger).
 * **P9 introduces STATE.md as a required hand-off artefact, but no skill writes it and no DoD checklist item gates it.** The principle is on the books; the mechanism is not. The gap is intentional in this PR — wiring is a separate decision (which skill produces STATE.md, what fields it carries, when it is updated) — but it means P9 cannot be enforced by gate until that follow-on lands.
 * **`docs/anti-patterns.md` becomes a new maintenance obligation.** Without operator discipline to add an entry per caught pattern, the file ossifies into a stub and P4's intent fails silently. Without `/gate-audit` integration, drift is invisible.
-* **P8's seven dimensions risk over-application to small decisions.** A trivial config tweak should not have to articulate observability, recoverability, and auditability gates. The DRAFT's text says "глубина проверки — пропорционально домену", but proportionality is judgement, not rule. First post-merge ADRs must establish the calibration empirically; expect at least one ADR where P8 is over-applied and one where it is under-applied before the band stabilises.
+* **P8's seven dimensions risk over-application to small decisions.** A trivial config tweak should not have to articulate observability, recoverability, and auditability gates. The DRAFT's text says "the depth of the check is proportional to the domain", but proportionality is judgement, not rule. First post-merge ADRs must establish the calibration empirically; expect at least one ADR where P8 is over-applied and one where it is under-applied before the band stabilises.
 * **`pull_request_template.md` is not audited in this PR.** The current `Definition of Done` section states it is copied into the PR template; if the template has drifted, this ADR does not catch it. Audit deferred to the implementation PR (#117) plan §6 risk #7.
 * **The DRAFT-preamble removal is operator work and is not byte-tracked.** The implementation PR diff will show a deletion that is not in this ADR's outcome list at the line level; reviewers must trust the operator's discretion that what they removed was preamble and not principle.
 
@@ -127,7 +127,7 @@ The principle renumbering is preserved as in the DRAFT: nine principles, then `D
 
 * Good, because separation of concerns is clean: principles in one file, operational standards in another, future evolution decoupled.
 * Good, because future expansion of the standards file does not pollute the principles diff history.
-* Bad, because every existing cross-reference to `docs/principles.md#definition-of-done`, `docs/principles.md#что-значит-архитектурно-значимо`, and `docs/principles.md#что-значит-нетривиальная-задача` breaks simultaneously: `CLAUDE.md` line 20 and four lines in `docs/domain/overview.md` at minimum, plus prose references in nine prior ADRs.
+* Bad, because every existing cross-reference to `docs/principles.md#definition-of-done`, `docs/principles.md#what-architecturally-significant-means-the-adr-trigger`, and `docs/principles.md#what-nontrivial-task-means` breaks simultaneously: `CLAUDE.md` line 20 and four lines in `docs/domain/overview.md` at minimum, plus prose references in nine prior ADRs.
 * Bad, because the implementation PR's blast radius grows from one file to at least three (`docs/principles.md`, `docs/standards.md`, `CLAUDE.md`, `docs/domain/overview.md`), and the cold-start test in P4 (one hour, no chat) becomes harder to satisfy on a multi-file refactor than on a single-file replacement.
 * Bad, because the right time to make this split is after a second non-principle operational concept arrives (currently the only candidates are DoD and the two trigger lists — three items do not yet justify a separate file).
 
@@ -136,10 +136,10 @@ The principle renumbering is preserved as in the DRAFT: nine principles, then `D
 Validation is structural and runs at merge time of #117:
 
 1. **Principle count.** `grep -c "^## [0-9]\." docs/principles.md` returns exactly **9**.
-2. **Carry-over headings preserved.** `grep -E "^## (Definition of Done|Что значит «архитектурно-значимо»|Что значит «нетривиальная задача»)" docs/principles.md` returns three lines.
+2. **Carry-over headings preserved.** `grep -E '^## (Definition of Done|What "architecturally significant" means|What "nontrivial task" means)' docs/principles.md` returns three lines.
 3. **URL fragments unbroken.** `grep -rn "principles.md#" docs/ CLAUDE.md` lists every reference; for each, the corresponding heading slug exists in the new `docs/principles.md` (manual diff against the current file's slugs — they must match byte-for-byte for the three carry-over sections).
 4. **Anti-patterns stub exists.** `test -f docs/anti-patterns.md && wc -l docs/anti-patterns.md` returns at least 5 lines and the file contains the format header described in Decision Outcome §1.
-5. **DRAFT preamble removed.** `grep -c "выход интервью research-Claude" docs/principles.md` returns **0**.
+5. **DRAFT preamble removed.** `grep -c "output of the research-Claude interview" docs/principles.md` returns **0**.
 6. **`docs-reviewer` agent APPROVE** on the implementation PR (PR touches `docs/principles.md` — gate is mandatory per `CLAUDE.md` orchestration table).
 7. **`adr-reviewer` agent APPROVE** on this ADR PR before merge.
 
@@ -154,11 +154,11 @@ Reconsider this decision when **any** of the following becomes true:
 * **`docs/anti-patterns.md` accumulates more than ten entries** — the file may need format evolution (categories, severity, links to triggering PRs) that the current minimal stub does not support.
 * **A vendor-independence test (P7) fails on a real artefact** — e.g., a Projects v2 field-ID is found hardcoded in a script, or a Cursor rule has no markdown twin. The principle text or the operational criteria may need sharper enforceability language.
 * **More than two ADRs in a row close with "I don't know, requires empirical verification" (P1) on the same class of question** — signals that the principles list is silent on a recurring decision class and may need a tenth principle.
-* **`/gate-audit`'s weekly run** (per the `Operational rules (НЕ принципы)` section at the tail of the DRAFT) reports a gate that fires on something the nine principles do not cover.
+* **`/gate-audit`'s weekly run** (per the `Operational rules (NOT principles)` section at the tail of the DRAFT) reports a gate that fires on something the nine principles do not cover.
 
 ## Out of Scope
 
-* **Rename audit across prior ADRs** (0002, 0005, 0007, 0012, 0013, 0014, 0015, 0017, 0019). Old prose names ("Красные флаги", "Душный напарник") remain in those files and are not updated in this PR. Tracked as a separate follow-on issue; not blocking.
+* **Rename audit across prior ADRs** (0002, 0005, 0007, 0012, 0013, 0014, 0015, 0017, 0019). Old prose names ("Red flags", "Pedantic partner") remain in those files and are not updated in this PR. Tracked as a separate follow-on issue; not blocking.
 * **STATE.md skill wiring (P9 mechanism).** Which skill writes it, what fields it carries, when it is updated — separate decision. P9 records the principle; the mechanism is a follow-on ADR.
 * **Retroactive P8 application to ADRs 0001–0020.** The forward-only scope clause in Decision Outcome §2 binds future ADRs only. Voluntary reopening of prior ADRs to add P8 articulation is permitted but not required.
 * **`README.md` audit for old principle names.** Plan §6 risk #9 flags this; in-scope for the implementation PR if found, but not for this ADR's outcome.

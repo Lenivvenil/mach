@@ -2,23 +2,23 @@
 
 Closes #
 
-<!-- Если был ADR: Implements docs/decisions/NNNN-*.md -->
+<!-- If there was an ADR: Implements docs/decisions/NNNN-*.md -->
 
 ## Acceptance
 
-| Критерий | Статус | Где |
+| Criterion | Status | Where |
 |---|---|---|
 |  | covered / partial / missing | `path:line` |
 
-<!-- Изменения, которых не просит ни один критерий, перечислить отдельно. -->
+<!-- List separately the changes that no criterion asks for. -->
 
 ## Checks
 
-<!-- Команды проекта и их результат. Проверка, которая не запускалась, указывается с причиной. -->
+<!-- Commands of the project and their results. For a check that was not run, say why. -->
 
 ## Review
 
-<!-- Какие критики и Codex запускались, что принято, что отклонено и почему. -->
+<!-- Which critics ran, whether Codex did, what was accepted, what was rejected and why. -->
 
 ## Left for the owner
 

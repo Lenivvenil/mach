@@ -54,7 +54,7 @@ jobs:
       - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
       - name: Links in live docs (docs/history holds archives with their original links)
         run: |
-          find docs bootstrap -name '*.md' -not -path 'docs/history/*' -print0 \
+          find README.md AGENTS.md DEPLOY.md docs bootstrap -name '*.md' -not -path 'docs/history/*' -print0 \
             | xargs -0 -n1 npx -y markdown-link-check@3.15.0 -q -c .github/markdown-link-check.json
 
   plugin-hook:

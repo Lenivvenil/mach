@@ -9,84 +9,84 @@
 
 ## Context and Problem Statement
 
-`.mcp.json` (project-scope MCP config в корне репо) уже подключает три
-сервера: `serena` (stdio), `github` (HTTP к GitHub Copilot MCP API),
-`context7` (HTTP к `mcp.context7.com`, планируется миграция на stdio
-`@upstash/context7-mcp`). Каждый из них — внешний код, исполняющийся в
-контексте Claude Code или ходящий по сети с операторскими credentials.
-До настоящего момента политики версионирования и transport-выбора
-зафиксированы не были: версии серверов могли плыть, локальные HTTP-
-бинды теоретически разрешены, и не было критерия «какой external HTTP
-endpoint считается доверенным».
+`.mcp.json` (project-scope MCP config in the repo root) already connects three
+servers: `serena` (stdio), `github` (HTTP to the GitHub Copilot MCP API),
+`context7` (HTTP to `mcp.context7.com`, migration to stdio
+`@upstash/context7-mcp` planned). Each of them is external code that runs in
+the context of Claude Code or goes over the network with operator credentials.
+Until now no policy for versioning or transport selection had been
+fixed: server versions could drift, local HTTP
+binds were theoretically allowed, and there was no criterion for "which
+external HTTP endpoint counts as trusted".
 
-Триггеры именно сейчас — два публичных инцидента: **CVE-2026-27825
-(MCPwnfluence, CVSS 9.1, февраль 2026)** — supply-chain через
-скомпрометированный MCP-сервер, и **OX Security disclosure (апрель
-2026)** — десять CVE в stdio-транспорте Anthropic MCP SDK, включая
-local privilege escalation через unauthenticated HTTP-bind у server-
-side компонентов. Без явной policy любая будущая выборка MCP-сервера
-в этом проекте — implicit-trust by-omission.
+The triggers right now are two public incidents: **CVE-2026-27825
+(MCPwnfluence, CVSS 9.1, February 2026)**, a supply-chain attack through a
+compromised MCP server, and the **OX Security disclosure (April
+2026)**, ten CVEs in the stdio transport of the Anthropic MCP SDK, including
+local privilege escalation through an unauthenticated HTTP bind in
+server-side components. Without an explicit policy, any future choice of an MCP
+server in this project is implicit trust by omission.
 
-Решение архитектурно значимо по
-`docs/principles.md#что-значит-архитектурно-значимо`: одновременно
-срабатывают **(1) external integration contract** — фиксируется список
-доверенных HTTP MCP endpoints и схема их аутентификации; **(2)
-production-bound infrastructure** — `.mcp.json` исполняется в
-оркестраторе и hooks; нарушение transport policy ломает governance;
-**(3) ограничение, трудно снимаемое back** — после того как
-`mcp-config-lint` job начнёт блокировать CI, любое ослабление
-allowlist-а должно проходить через ADR.
+The decision is architecturally significant per
+`docs/principles.md#what-architecturally-significant-means-the-adr-trigger`: these triggers fire at
+once. **(1) External integration contract**: the list of
+trusted HTTP MCP endpoints and their authentication scheme is fixed. **(2)
+Production-bound infrastructure**: `.mcp.json` is executed in the
+orchestrator and hooks; a transport policy violation breaks governance.
+**(3) A constraint that is hard to take back**: once the
+`mcp-config-lint` job starts blocking CI, any loosening of the
+allowlist must go through an ADR.
 
 ## Decision Drivers
 
-* **Принцип 3 — детерминированный тулинг до агентов.** Версионирование
-  и transport-allowlist — это lint-уровневая проверка (regex+jq), а не
-  семантика. Должен быть механический gate, не "review reminders".
-* **Принцип 8 — антихрупкость по домену, запас 2-3×, не 1000×.**
-  Personal dev-tooling не оправдывает container-orchestration runtime
-  (Docker/Podman+ToolHive) ради изоляции trusted-by-operator серверов.
-  Threat model — supply-chain (pinned versions решают) и unintended
-  network exposure (transport allowlist решает), не active malicious
-  insider в собственном dev-loop.
-* **Threat model phrased explicitly.** Атаки, которые мы реально
-  митигируем: (a) supply-chain через unpinned `latest`-tag (resolver
-  получает скомпрометированную версию завтра), (b) unintended network
-  exposure локального MCP-сервера, который случайно слушает на
-  `0.0.0.0:port` без auth, (c) molasses-drift HTTP-endpoint-ов, когда в
-  `.mcp.json` накапливаются "временно подключённые" внешние сервисы
-  без security-review.
-* **Atak-surfaces, которые мы НЕ закрываем этим ADR.** Compromise
-  самого Claude Code-процесса; выполнение произвольного кода через
-  prompt-injection в результатах MCP-tool; кража токенов из
-  `~/.claude/`; целевой supply-chain в pinned-tag (атакующий получает
-  доступ к git-репо `oraios/serena` и переписывает существующий tag
-  `v1.2.0`). Эти риски требуют либо containerization (out of scope per
-  Принцип 8), либо otherwise unrelated controls.
-* **Совместимость с существующими ADR.** ADR-0007 (read-only critics)
-  и ADR-0020 (агрегаты `meta-pipeline`) ничего не говорят про MCP. Этот
-  ADR не супер-седит ничего; он впервые формализует MCP-policy.
+* **Principle 3 — deterministic tooling before agents.** Versioning
+  and the transport allowlist are a lint-level check (regex+jq), not
+  semantics. There must be a mechanical gate, not "review reminders".
+* **Principle 8 — antifragility by domain, 2-3× margin, not 1000×.**
+  Personal dev tooling does not justify a container-orchestration runtime
+  (Docker/Podman+ToolHive) for the sake of isolating trusted-by-operator
+  servers. The threat model is supply chain (solved by pinned versions) and
+  unintended network exposure (solved by the transport allowlist), not an
+  active malicious insider in one's own dev loop.
+* **Threat model phrased explicitly.** The attacks we actually
+  mitigate: (a) supply chain through an unpinned `latest` tag (the resolver
+  gets a compromised version tomorrow), (b) unintended network
+  exposure of a local MCP server that accidentally listens on
+  `0.0.0.0:port` without auth, (c) molasses-drift of HTTP endpoints, when
+  "temporarily connected" external services accumulate in `.mcp.json`
+  without a security review.
+* **Attack surfaces that we do NOT close with this ADR.** Compromise
+  of the Claude Code process itself; arbitrary code execution through
+  prompt injection in MCP tool results; theft of tokens from
+  `~/.claude/`; a targeted supply-chain attack on a pinned tag (the attacker
+  gains access to the `oraios/serena` git repo and rewrites the existing tag
+  `v1.2.0`). These risks require either containerization (out of scope per
+  Principle 8) or otherwise unrelated controls.
+* **Compatibility with existing ADRs.** ADR-0007 (read-only critics)
+  and ADR-0020 (aggregates of `meta-pipeline`) say nothing about MCP. This
+  ADR supersedes nothing; it formalises the MCP policy for the first time.
 
 ## Considered Options
 
-* **Option A — Pin + stdio-default + allowlist + lint.** Все серверы в
-  `.mcp.json` имеют pinned version (git-tag для `uvx --from
-  git+https://...`, npm-version для `npx`). Transport: stdio для
-  локально-исполняемых серверов; HTTP — только для эндпоинтов из
-  явного allowlist (`api.githubcopilot.com/mcp/`). Никаких
-  unauthenticated local HTTP MCP. Mechanical enforcement —
-  `bootstrap/scripts/check-mcp-config.sh`, прокинутый в CI как
-  `mcp-config-lint`. Quarterly CVE review через
+* **Option A — Pin + stdio-default + allowlist + lint.** All servers in
+  `.mcp.json` have a pinned version (git tag for `uvx --from
+  git+https://...`, npm version for `npx`). Transport: stdio for
+  locally executed servers; HTTP only for endpoints from an
+  explicit allowlist (`api.githubcopilot.com/mcp/`). No
+  unauthenticated local HTTP MCP. Mechanical enforcement is
+  `bootstrap/scripts/check-mcp-config.sh`, wired into CI as
+  `mcp-config-lint`. Quarterly CVE review via
   `docs/runbooks/mcp-quarterly-review.md`.
-* **Option B — Pin + lint только; transport policy не зафиксирована.**
-  То же, что A, но transport-allowlist отсутствует: stdio и HTTP
-  разрешены оба, без разделения на trusted-external и local. Lint
-  проверяет только pinned versions.
-* **Option C — Stacklok ToolHive containerization.** Все MCP-серверы
-  запускаются через `thv` (ToolHive CLI) в OCI-контейнерах с network-
-  policy. Container runtime (Docker или Podman) обязателен на любой
-  машине оператора. ToolHive выступает sandbox-prox-ом между Claude
-  Code и MCP-серверами; pinned versions — побочный эффект OCI-image
-  digest-ов.
+* **Option B — Pin + lint only; transport policy not fixed.**
+  Same as A, but there is no transport allowlist: stdio and HTTP
+  are both allowed, with no split into trusted-external and local. The lint
+  checks only pinned versions.
+* **Option C — Stacklok ToolHive containerization.** All MCP servers
+  are launched through `thv` (ToolHive CLI) in OCI containers with a network
+  policy. A container runtime (Docker or Podman) is mandatory on every
+  operator machine. ToolHive acts as a sandbox proxy between Claude
+  Code and the MCP servers; pinned versions are a side effect of OCI image
+  digests.
 
 ## Decision Outcome
 
@@ -95,294 +95,296 @@ allowlist + mechanical lint, ToolHive evaluated-only.**
 
 Three policies, each independently enforceable by `check-mcp-config.sh`:
 
-1. **Version pinning (mandatory).** Каждый MCP-сервер в `.mcp.json`
-   обязан иметь explicit version specifier:
-   * stdio через `uvx --from git+...@<tag>` — `@<tag>` обязателен;
-   * stdio через `npx <package>@<version>` — `@<version>` обязателен,
-     `latest`/`*` запрещены;
-   * HTTP — pin версии не применим, но endpoint URL обязан быть в
-     allowlist (см. policy 2).
-2. **Transport allowlist.** stdio разрешён без дополнительного
-   обоснования; HTTP — только для endpoints из явного allowlist.
-   Текущий allowlist (фиксируется в `check-mcp-config.sh` constants и
-   дублируется в `docs/runbooks/mcp-quarterly-review.md`):
+1. **Version pinning (mandatory).** Every MCP server in `.mcp.json`
+   must have an explicit version specifier:
+   * stdio via `uvx --from git+...@<tag>` — `@<tag>` is mandatory;
+   * stdio via `npx <package>@<version>` — `@<version>` is mandatory,
+     `latest`/`*` are forbidden;
+   * HTTP — a version pin does not apply, but the endpoint URL must be in the
+     allowlist (see policy 2).
+2. **Transport allowlist.** stdio is allowed without additional
+   justification; HTTP only for endpoints from an explicit allowlist.
+   The current allowlist (fixed in the `check-mcp-config.sh` constants and
+   duplicated in `docs/runbooks/mcp-quarterly-review.md`):
    * `https://api.githubcopilot.com/mcp/` — GitHub Copilot MCP API,
-     Bearer-токен в env.
-   Allowlist расширяется только через отдельный ADR (или amendment к
-   этому), фиксирующий новый external endpoint и обоснование trust.
-3. **No unauthenticated local HTTP MCP.** Серверы, биндящиеся на
-   `localhost`/`127.0.0.1`/`0.0.0.0` без Bearer/API-key auth, в
-   `.mcp.json` запрещены. Местечковый MCP-сервер должен использовать
-   stdio (lifecycle привязан к Claude Code-процессу, нет открытого
-   порта, нет authentication-burden). Это закрывает атаку OX Security
-   disclosure (апрель 2026): локальный HTTP-bind без auth позволял
-   соседнему процессу на той же машине вызывать MCP-tools чужого
-   агента.
+     Bearer token in env.
+   The allowlist is extended only through a separate ADR (or an amendment to
+   this one) that records the new external endpoint and the rationale for
+   trusting it.
+3. **No unauthenticated local HTTP MCP.** Servers that bind to
+   `localhost`/`127.0.0.1`/`0.0.0.0` without Bearer/API-key auth are
+   forbidden in `.mcp.json`. A local MCP server must use
+   stdio (its lifecycle is tied to the Claude Code process, there is no open
+   port, no authentication burden). This closes the attack from the OX Security
+   disclosure (April 2026): a local HTTP bind without auth allowed
+   a neighbouring process on the same machine to call MCP tools of someone
+   else's agent.
 
 ToolHive (Option C) — **evaluated, not adopted.** Stacklok ToolHive
-действительно решает большую threat-surface (network policy, image-
-digest pinning, process isolation), но требует Docker/Podman runtime
-на каждой машине оператора и добавляет два уровня cognitive overhead
-(`thv proxy add`, container debugging) ради threat-mitigations,
-которые в personal dev-loop не активируются. Принцип 8 явно про этот
-случай: запас 2-3× оправдан, запас 1000× — нет. Containerization
-переоткрывается в Re-visit Trigger (см. ниже), если threat model
-поменяется.
+does cover a larger threat surface (network policy, image-digest
+pinning, process isolation), but it requires a Docker/Podman runtime
+on every operator machine and adds two levels of cognitive overhead
+(`thv proxy add`, container debugging) for the sake of threat mitigations
+that are not activated in a personal dev loop. Principle 8 is explicitly about
+this case: a 2-3× margin is justified, a 1000× margin is not. Containerization
+is reopened under Re-visit Trigger (see below) if the threat model
+changes.
 
-**Важная точность по Context7:** после миграции на stdio
-(`@upstash/context7-mcp@2.2.4`) Context7 **не перестаёт ходить во
-внешний backend.** Stdio — это transport между Claude Code и локальным
-npm-процессом; этот процесс затем выполняет HTTPS-запросы в
-`mcp.context7.com`. Security-аргумент для перехода на stdio — про
-канал **Claude↔локальный процесс** (закрываем unauthenticated
-local-HTTP вектор, lifecycle привязан к Claude Code-процессу), а
-**не** про изоляцию от Upstash. Формулировки в runbook и README
-обязаны это явно отражать.
+**An important precision about Context7:** after migration to stdio
+(`@upstash/context7-mcp@2.2.4`) Context7 **does not stop calling its
+external backend.** Stdio is the transport between Claude Code and the local
+npm process; that process then makes HTTPS requests to
+`mcp.context7.com`. The security argument for moving to stdio is about
+the **Claude↔local process** channel (we close the unauthenticated
+local-HTTP vector, the lifecycle is tied to the Claude Code process), and
+**not** about isolation from Upstash. The wording in the runbook and README
+must reflect this explicitly.
 
 ### Quarterly CVE review
 
-Каждый Q (январь, апрель, июль, октябрь) — runbook
-`docs/runbooks/mcp-quarterly-review.md`. Проверки:
-* GitHub advisory database по каждому pinned MCP-server.
-* CVE-search по `mcp` + название transport library (Anthropic MCP SDK,
+Every quarter (January, April, July, October): runbook
+`docs/runbooks/mcp-quarterly-review.md`. Checks:
+* GitHub advisory database for each pinned MCP server.
+* CVE search for `mcp` + the name of the transport library (Anthropic MCP SDK,
   fastmcp).
-* Последний релиз pinned-tag (если pinned сильно отстал, оценить
-  upgrade-cost).
-* Состояние allowlist endpoint-ов (доступность, schema-changes,
-  смена auth-механизма).
-Output runbook-а — одна из трёх записей в session-log: "no findings",
+* The latest release of the pinned tag (if the pin lags far behind, estimate
+  the upgrade cost).
+* State of the allowlist endpoints (availability, schema changes,
+  change of auth mechanism).
+The runbook output is one of three entries in the session-log: "no findings",
 "upgrade pin to <x>", "ADR-trigger: re-evaluate transport policy".
 
 ### Positive Consequences
 
-* **Supply-chain via unpinned `latest` закрыт mechanically.** CI
-  блокирует merge `.mcp.json` без version specifier; resolver не
-  получит compromised tomorrow's version незаметно.
-* **Local-HTTP-bind exposure закрыт mechanically.** OX Security-class
-  атак не воспроизвести в этом репо без явного нарушения lint-а.
-* **External-HTTP entropy ограничена.** Любой новый external endpoint
-  требует ADR-amendment, а не "временно дописал в `.mcp.json`".
-* **Threat model явно записана.** Что закрываем (supply-chain via pin,
-  local-HTTP exposure, drift), что НЕ закрываем (compromise Claude
-  Code, prompt-injection из tool-output, целевой attack на pinned-
-  tag). Будущий читатель не вынужден реверсить мотивацию.
-* **Quarterly cadence — explicit маркер staleness.** Если runbook не
-  выполнен два квартала подряд, ADR-staleness-audit видит это сам.
-* **Принцип 3 удовлетворён.** Policies механически проверяются,
-  агенты задействованы только для семантического review (`security-
-  reviewer` смотрит при изменениях `.mcp.json` через prod-bound
+* **Supply chain via unpinned `latest` is closed mechanically.** CI
+  blocks the merge of a `.mcp.json` without a version specifier; the resolver
+  will not silently get tomorrow's compromised version.
+* **Local-HTTP-bind exposure is closed mechanically.** OX Security-class
+  attacks cannot be reproduced in this repo without an explicit lint violation.
+* **External-HTTP entropy is limited.** Any new external endpoint
+  requires an ADR amendment, not "temporarily added to `.mcp.json`".
+* **The threat model is written down explicitly.** What we close (supply chain
+  via pin, local-HTTP exposure, drift), what we do NOT close (compromise of
+  Claude Code, prompt injection from tool output, a targeted attack on a pinned
+  tag). A future reader does not have to reverse-engineer the motivation.
+* **The quarterly cadence is an explicit staleness marker.** If the runbook is
+  not executed two quarters in a row, the ADR staleness audit sees it by itself.
+* **Principle 3 is satisfied.** The policies are checked mechanically;
+  agents are involved only for semantic review (`security-reviewer`
+  looks at changes to `.mcp.json` through the prod-bound
   classification).
 
 ### Negative Consequences
 
-* **Allowlist становится bottleneck.** Любой новый external HTTP MCP-
-  сервер блокируется до ADR-amendment. Это by-design (entropy guard),
-  но создаёт frictioned путь для legit useful MCP-сервисов.
-* **Quarterly review требует дисциплины.** Если оператор пропускает Q,
-  allowlist дрейфит mentally («да это вроде безопасно»), а pinned-
-  tag-и накапливают известные CVE без upgrade. Mechanical gate
-  отсутствует — это пока honor-only check. Механизация (cron-issue
-  или dashboard-alert) оформляется отдельным follow-up тикетом после
-  закрытия #137.
-* **stdio через uvx/npx не изолирует процесс от FS и сети.** Pinned
-  version защищает от supply-chain-через-tag, но **не** от malicious-
-  in-tag (атакующий получил коммит-доступ и переписал содержимое
-  pinned tag без смены имени; уровень атаки выше threat model, но
-  технически воспроизводим). Containerization (Option C) закрыл бы;
-  мы сознательно не закрываем.
-* **Pinning Context7 на конкретную npm-версию делает upgrade-policy
-  обязанностью оператора.** Каждые 1-3 месяца проверяй semver-bump на
-  bug-fixes; без quarterly review сервер копит security-patches
-  невидимо.
-* **`mcp-config-lint` CI-job — новая failure-поверхность.** Если в job
-  будет regex-bug, false-positive заблокирует валидный merge. Lint
-  должен покрываться unit-тестом (`tests/check-mcp-config.bats` или
-  аналог) — это требование к `/implement`.
-* **Allowlist дублируется в двух местах** (`check-mcp-config.sh`
-  constants и runbook). Drift между ними возможен; runbook должен
-  быть указан как documentation-only mirror, source-of-truth — script.
-  Это явный seam.
-* **ToolHive остаётся опцией, не активным контролем.** Если завтра
-  публикуется новая MCP-vulnerability класса «stdio process escape»,
-  Option A не защитит, и придётся срочно переоткрывать решение в
-  пользу Option C под давлением incident-а вместо плановой миграции.
+* **The allowlist becomes a bottleneck.** Any new external HTTP MCP
+  server is blocked until an ADR amendment. This is by design (entropy guard),
+  but it creates a path with friction for legitimate, useful MCP services.
+* **The quarterly review requires discipline.** If the operator skips a
+  quarter, the allowlist drifts mentally ("it's probably safe"), and pinned
+  tags accumulate known CVEs without an upgrade. There is no mechanical gate;
+  for now this is an honor-only check. Mechanisation (a cron issue
+  or a dashboard alert) will be a separate follow-up ticket after
+  #137 is closed.
+* **stdio via uvx/npx does not isolate the process from the FS and network.** A
+  pinned version protects against supply chain through a tag, but **not**
+  against malicious-in-tag (the attacker gained commit access and rewrote the
+  contents of the pinned tag without changing its name; this attack level is
+  above the threat model, but technically reproducible). Containerization
+  (Option C) would close it; we deliberately do not.
+* **Pinning Context7 to a specific npm version makes the upgrade policy
+  the operator's duty.** Every 1-3 months, check for a semver bump with
+  bug fixes; without the quarterly review the server accumulates security
+  patches invisibly.
+* **The `mcp-config-lint` CI job is a new failure surface.** If the job
+  has a regex bug, a false positive will block a valid merge. The lint
+  must be covered by a unit test (`tests/check-mcp-config.bats` or
+  equivalent). This is a requirement for `/implement`.
+* **The allowlist is duplicated in two places** (`check-mcp-config.sh`
+  constants and the runbook). Drift between them is possible; the runbook must
+  be marked as a documentation-only mirror, with the script as the source of
+  truth. This is an explicit seam.
+* **ToolHive remains an option, not an active control.** If a
+  new MCP vulnerability of the "stdio process escape" class is published
+  tomorrow, Option A will not protect against it, and the decision will have to be
+  reopened urgently in favour of Option C under incident pressure instead of a
+  planned migration.
 
 ## Pros and Cons of the Options
 
 ### Option A — Pin + stdio-default + allowlist + lint
 
-* Good, потому что три policy-слоя независимы и каждый закрывает свой
-  класс атак (supply-chain via pin, local-HTTP exposure, external-
-  HTTP entropy).
-* Good, потому что enforcement — детерминистичный bash-script с
-  `jq`+regex, без LLM, по Принципу 3.
-* Good, потому что не требует дополнительного runtime (Docker/Podman) —
-  работает на любой машине оператора без подготовки.
-* Good, потому что allowlist можно расширять через amendment-ADR — это
-  governance-friendly путь, а не "сегодня тихо добавил, завтра
-  забыл".
-* Good, потому что Context7-stdio миграция вписывается без отдельной
-  policy: после flip stdio становится default, HTTP-route закрывается.
-* Bad, потому что не закрывает malicious-in-pinned-tag (атакующий
-  переписывает содержимое тэга `v1.2.0`); требуется trust в
-  upstream-репо `oraios/serena` и `upstash/context7-mcp`.
-* Bad, потому что quarterly review остаётся honor-only — нет
-  механического gate, что runbook исполнен.
-* Bad, потому что allowlist дублируется в script и runbook, что
-  создаёт drift-риск.
-* Bad, потому что новый legit-useful external MCP-сервис требует
-  amendment-ADR — frictioned, не fast-path.
+* Good, because the three policy layers are independent and each closes its own
+  attack class (supply chain via pin, local-HTTP exposure, external-HTTP
+  entropy).
+* Good, because enforcement is a deterministic bash script with
+  `jq`+regex, without an LLM, per Principle 3.
+* Good, because it requires no additional runtime (Docker/Podman) and
+  works on any operator machine without preparation.
+* Good, because the allowlist can be extended through an amendment ADR. That is
+  a governance-friendly path, not "quietly added today, forgotten
+  tomorrow".
+* Good, because the Context7 stdio migration fits in without a separate
+  policy: after the flip, stdio becomes the default and the HTTP route closes.
+* Bad, because it does not close malicious-in-pinned-tag (the attacker
+  rewrites the contents of the tag `v1.2.0`); it requires trust in the
+  upstream repos `oraios/serena` and `upstash/context7-mcp`.
+* Bad, because the quarterly review remains honor-only: there is no
+  mechanical gate that the runbook was executed.
+* Bad, because the allowlist is duplicated in the script and the runbook, which
+  creates a drift risk.
+* Bad, because a new legitimately useful external MCP service requires
+  an amendment ADR, a path with friction rather than a fast path.
 
 ### Option B — Pin only, transport free
 
-* Good, потому что меньше friction для добавления новых MCP-серверов;
-  оператор просто pin-ит версию и работает.
-* Good, потому что lint проще — единственная проверка (regex на
+* Good, because there is less friction when adding new MCP servers;
+  the operator simply pins a version and works.
+* Good, because the lint is simpler, with a single check (regex for
   `@<version>`).
-* Bad, потому что не закрывает OX Security-class атак (local-HTTP-
-  bind без auth остаётся легальным в `.mcp.json`).
-* Bad, потому что external-HTTP entropy неограничена: завтра
-  оператор подключит `https://random-mcp-of-the-week.example/` без
-  governance-step.
-* Bad, потому что threat model размыт: «защищаем от supply-chain» без
-  упоминания network exposure — false sense of completeness.
-* Bad, потому что Принцип 1: "оба варианта transport хороши" — это
-  размытость, а не решение.
+* Bad, because it does not close OX Security-class attacks (a local HTTP
+  bind without auth remains legal in `.mcp.json`).
+* Bad, because external-HTTP entropy is unbounded: tomorrow the
+  operator connects `https://random-mcp-of-the-week.example/` without a
+  governance step.
+* Bad, because the threat model is vague: "we protect against supply chain"
+  with no mention of network exposure is a false sense of completeness.
+* Bad, because of Principle 1: "both transport options are good" is
+  vagueness, not a decision.
 
 ### Option C — Stacklok ToolHive containerization
 
-* Good, потому что network policy на уровне OCI-контейнера закрывает
-  unauthenticated local-HTTP-bind by-construction (контейнер не
-  слушает host-network).
-* Good, потому что image-digest pinning (`@sha256:...`) — более
-  строгая форма pin, чем git-tag (защищает от malicious-in-tag).
-* Good, потому что process isolation: compromised MCP-server не имеет
-  прямого доступа к FS оператора и `~/.claude/` без явного volume-
-  mount.
-* Bad, потому что требует Docker/Podman runtime на каждой машине;
-  Mac Mini 32 GB — допустимо, но лишний слой обслуживания (auto-
-  start daemon, обновления, debugging container-network-issues).
-* Bad, потому что cognitive overhead `thv proxy add`, OCI-image-
-  publishing, debugging внутри контейнера, log-aggregation поверх
-  container-stdout — всё это Принцип 8 запас 1000× для personal
-  dev-tool.
-* Bad, потому что ToolHive — early-stage проект (Stacklok, 2025).
-  Принимать на себя cost его apk-evolution прямо сейчас — entropy.
-* Bad, потому что не все MCP-сервера имеют OCI-images у upstream;
-  для Serena (uvx-based) и Context7 (npm-based) пришлось бы строить
-  собственные images, что добавляет supply-chain поверх supply-chain.
+* Good, because a network policy at the OCI container level closes the
+  unauthenticated local HTTP bind by construction (the container does not
+  listen on the host network).
+* Good, because image-digest pinning (`@sha256:...`) is a stricter
+  form of pin than a git tag (it protects against malicious-in-tag).
+* Good, because of process isolation: a compromised MCP server has no
+  direct access to the operator's FS and `~/.claude/` without an explicit
+  volume mount.
+* Bad, because it requires a Docker/Podman runtime on every machine;
+  on a Mac Mini 32 GB that is acceptable, but it is an extra maintenance layer
+  (auto-start daemon, updates, debugging container network issues).
+* Bad, because of the cognitive overhead: `thv proxy add`, OCI image
+  publishing, debugging inside the container, log aggregation on top of
+  container stdout. By Principle 8 all of this is a 1000× margin for a personal
+  dev tool.
+* Bad, because ToolHive is an early-stage project (Stacklok, 2025).
+  Taking on the cost of its apk-evolution right now is entropy.
+* Bad, because not all MCP servers have OCI images from upstream;
+  for Serena (uvx-based) and Context7 (npm-based) we would have to build
+  our own images, which adds a supply chain on top of a supply chain.
 
 ## Confirmation
 
-После принятия этого ADR и реализации в `/implement`:
+After this ADR is accepted and implemented in `/implement`:
 
-1. **`bootstrap/scripts/check-mcp-config.sh` существует**, использует
-   `jq` для парсинга `.mcp.json`, проверяет:
-   * каждый stdio-server имеет `@<tag>` или `@<version>` (regex,
-     non-empty, не `latest`, не `*`);
-   * каждый HTTP-server имеет URL из allowlist-constant;
-   * нет server-ов с `command` биндящим на `localhost:port` без
-     `Authorization` env-var.
-   Exit-code 0 — pass; non-zero — fail с указанием server-name и
-   нарушенной policy.
-2. **CI-job `mcp-config-lint` существует** в `.github/workflows/`,
-   запускает `check-mcp-config.sh` на push/PR. PR-checks показывают
-   статус явно.
-3. **Unit-тест для `check-mcp-config.sh` существует** (минимум:
-   bats или python script с фикстурами `.mcp.json`-вариантов: valid
+1. **`bootstrap/scripts/check-mcp-config.sh` exists**, uses
+   `jq` to parse `.mcp.json`, and checks that:
+   * every stdio server has `@<tag>` or `@<version>` (regex,
+     non-empty, not `latest`, not `*`);
+   * every HTTP server has a URL from the allowlist constant;
+   * there are no servers with a `command` that binds to `localhost:port`
+     without an `Authorization` env var.
+   Exit code 0 is a pass; non-zero is a fail that names the server and
+   the violated policy.
+2. **The CI job `mcp-config-lint` exists** in `.github/workflows/` and
+   runs `check-mcp-config.sh` on push/PR. PR checks show the
+   status explicitly.
+3. **A unit test for `check-mcp-config.sh` exists** (at minimum:
+   bats or a python script with fixtures of `.mcp.json` variants: valid
    pin, missing pin, latest-tag, unallowed-HTTP-host, local-HTTP-
-   without-auth). Покрывает каждое exit-condition.
-4. **`docs/runbooks/mcp-quarterly-review.md` существует**, описывает
-   четырёхшаговый чек (advisory DB, CVE-search, pin-staleness,
-   allowlist-status) и формат записи в session-log.
-5. **`.mcp.json` приведён в соответствие**: все три текущих сервера
-   (`serena`, `github`, `context7`) проходят lint. Context7-миграция
-   на stdio (`npx @upstash/context7-mcp@2.2.4`) выполнена в этом же
-   PR (или в parallel PR, ссылающемся на этот ADR через
+   without-auth). It covers every exit condition.
+4. **`docs/runbooks/mcp-quarterly-review.md` exists** and describes the
+   four-step check (advisory DB, CVE search, pin staleness,
+   allowlist status) and the format of the session-log entry.
+5. **`.mcp.json` is brought into compliance**: all three current servers
+   (`serena`, `github`, `context7`) pass the lint. The Context7 migration
+   to stdio (`npx @upstash/context7-mcp@2.2.4`) is done in this same
+   PR (or in a parallel PR that refers to this ADR via
    `Implements docs/decisions/0028-mcp-transport-security.md`).
-6. **README обновлён**: секция «MCP Servers» документирует policy
-   (pinned, stdio-default, external-HTTP allowlist), ссылается на
-   этот ADR и на runbook.
-7. **AGENTS.md / CLAUDE.md обновлены**: `MCP-серверы`-секция содержит
-   ссылку на этот ADR и на `check-mcp-config.sh`. Допустимо
-   расширение текущей таблицы серверов колонкой "transport" (stdio /
+6. **The README is updated**: the "MCP Servers" section documents the policy
+   (pinned, stdio-default, external-HTTP allowlist) and links to
+   this ADR and to the runbook.
+7. **AGENTS.md / CLAUDE.md are updated**: the `MCP servers` section contains a
+   link to this ADR and to `check-mcp-config.sh`. It is acceptable to
+   extend the current server table with a "transport" column (stdio /
    HTTP-allowlisted).
-8. **Allowlist single-sourced.** В runbook явно сказано: "source of
-   truth — `bootstrap/scripts/check-mcp-config.sh` const
-   `ALLOWED_HTTP_HOSTS` (или аналог); этот раздел — mirror, при
-   расхождении источник script". Drift автоматически невидим, но
-   надо хотя бы декларировать направление truth.
-9. **Стейтмент про Context7 stdio + Upstash backend** присутствует в
-   runbook и (опционально) в README: "stdio закрывает Claude↔local
-   process; запросы в Upstash остаются HTTPS, изоляция от Upstash не
-   является целью."
-10. **Issue #137 закрыт** через `Closes #137` в коммите финального
-    PR; PR description ссылается на ADR через
+8. **Allowlist single-sourced.** The runbook says explicitly: "the source of
+   truth is the `bootstrap/scripts/check-mcp-config.sh` const
+   `ALLOWED_HTTP_HOSTS` (or equivalent); this section is a mirror, and on
+   divergence the script is the source". Drift is automatically invisible, but
+   the direction of truth must at least be declared.
+9. **The statement about Context7 stdio + Upstash backend** is present in the
+   runbook and (optionally) in the README: "stdio closes Claude↔local
+   process; requests to Upstash remain HTTPS, isolation from Upstash is not
+   a goal."
+10. **Issue #137 is closed** via `Closes #137` in the commit of the final
+    PR; the PR description refers to the ADR via
     `Implements docs/decisions/0028-mcp-transport-security.md`.
 
 ## Re-visit Trigger
 
 Re-open this decision when **any one** is true:
 
-* **Публикуется CVE на класс stdio process-escape в MCP SDK.** Если
-  атака класса "compromised stdio MCP-server вырывается из process-
-  boundary через ptrace/fd-passing/etc" — pinning не помогает,
-  containerization становится оправданной. Перевзвесить Option C.
-* **Allowlist перерос разумные пределы.** Если в allowlist накопилось
-  четыре или более external HTTP endpoint-ов (текущий: один,
-  GitHub Copilot), entropy управления возрастает. Следующий ADR
-  пере-смотрит: трактовать каждый endpoint как отдельный supplier с
-  своим threat model, или ввести категорию «trusted vendor list».
-* **ToolHive (или эквивалент) добавляет первоклассную поддержку uvx/
-  npm как `command`.** Сейчас контейнеризация Serena/Context7
-  требует self-built OCI-images. Если ToolHive перейдёт от OCI-image-
-  pinning к command-based с встроенным sandbox — Option C перестаёт
-  стоить 1000×, нужна перепроверка.
-* **Quarterly review пропущен два Q подряд.** Если оператор
-  фактически не выполняет runbook два квартала, honor-only механика
-  не работает; нужен mechanical gate (cron-issue, dashboard-alert)
-  или признание, что review не нужен.
-* **Появляется второй MCP-сервер вне allowlist в реальной
-  потребности.** Если за 6 месяцев в `.mcp.json` потребовалось
-  добавить более одного нового external endpoint, и каждый требовал
-  amendment-ADR, friction становится сигналом. Следующий ADR
-  пересматривает governance-уровень для allowlist (PR-review с label
-  `mcp-allowlist`? отдельный less-formal artifact?).
-* **Anthropic / GitHub меняют MCP transport API.** Если SDK
-  публикует новый transport (например, gRPC over UNIX socket с mTLS),
-  policy «stdio vs HTTP» становится недостаточной. Следующий ADR
-  пере-моделирует transport allowlist под новый набор опций.
-* **Threat model меняется.** Если Mac Mini становится shared dev
-  environment (другие пользователи на той же машине), или Claude
-  Code начинает запускаться в CI-runner с менее доверенным окружением,
-  или появляется требование SOC2/ISO compliance — Принцип 8 запас
-  пере-вычисляется, и Option C может стать оправданным.
+* **A CVE is published for the stdio process-escape class in the MCP SDK.** If
+  there is an attack of the class "a compromised stdio MCP server escapes the
+  process boundary through ptrace/fd-passing/etc", pinning does not help and
+  containerization becomes justified. Re-weigh Option C.
+* **The allowlist has outgrown reasonable limits.** If the allowlist has
+  accumulated four or more external HTTP endpoints (currently one,
+  GitHub Copilot), management entropy grows. The next ADR
+  reconsiders: treat each endpoint as a separate supplier with
+  its own threat model, or introduce a "trusted vendor list" category.
+* **ToolHive (or an equivalent) adds first-class support for uvx/
+  npm as `command`.** Today, containerizing Serena/Context7
+  requires self-built OCI images. If ToolHive moves from OCI image
+  pinning to command-based with a built-in sandbox, Option C stops
+  costing 1000× and a re-check is needed.
+* **The quarterly review is skipped two quarters in a row.** If the operator
+  in fact does not execute the runbook for two quarters, the honor-only
+  mechanism does not work; what is needed is a mechanical gate (cron issue,
+  dashboard alert) or an admission that the review is not needed.
+* **A second MCP server outside the allowlist is really
+  needed.** If within 6 months more than one new external endpoint
+  had to be added to `.mcp.json`, and each required an
+  amendment ADR, the friction becomes a signal. The next ADR
+  revises the governance level for the allowlist (PR review with the label
+  `mcp-allowlist`? a separate less-formal artifact?).
+* **Anthropic / GitHub change the MCP transport API.** If the SDK
+  publishes a new transport (for example, gRPC over UNIX socket with mTLS),
+  the "stdio vs HTTP" policy becomes insufficient. The next ADR
+  remodels the transport allowlist for the new set of options.
+* **The threat model changes.** If the Mac Mini becomes a shared dev
+  environment (other users on the same machine), or Claude
+  Code starts running in a CI runner with a less trusted environment,
+  or a SOC2/ISO compliance requirement appears, the Principle 8 margin
+  is recalculated and Option C may become justified.
 
 ## Links
 
-* GitHub issue #137 — MCP Transport Security problem statement и
+* GitHub issue #137 — MCP Transport Security problem statement and
   acceptance criteria.
 * `docs/runbooks/mcp-quarterly-review.md` — quarterly CVE-review
-  runbook, создаётся в `/implement`.
+  runbook, created in `/implement`.
 * `bootstrap/scripts/check-mcp-config.sh` — mechanical lint, source
-  of truth для allowlist; создаётся в `/implement`.
-* `.mcp.json` (project-scope MCP config в корне репо) — артефакт,
-  который lint валидирует; место `--scope project` пишет конфиг по
-  Claude Code changelog.
-* `docs/principles.md#3-сначала-детерминированный-тулинг` —
-  основание выбора lint-script вместо agent-проверки.
-* `docs/principles.md#8-антихрупкость-по-домену-запас-2-3-не-1000` —
-  основание отказа от Option C (ToolHive containerization).
-* `docs/principles.md#1-размытость--нарушение` — основание отказа
-  от Option B (transport policy «оба разрешены» без обоснования).
-* `docs/principles.md#что-значит-архитектурно-значимо` — три
-  триггера архитектурной значимости, активные здесь.
-* CVE-2026-27825 (MCPwnfluence, CVSS 9.1, февраль 2026) — supply-
-  chain через скомпрометированный MCP-сервер, прямая мотивация
+  of truth for the allowlist; created in `/implement`.
+* `.mcp.json` (project-scope MCP config in the repo root) — the artifact
+  that the lint validates; the place where `--scope project` writes the config
+  per the Claude Code changelog.
+* `docs/principles.md#3-deterministic-tooling-first-then-maybe-an-agent` —
+  the basis for choosing a lint script over an agent check.
+* `docs/principles.md#8-antifragility-by-domain-a-2-3x-margin-not-1000x` —
+  the basis for rejecting Option C (ToolHive containerization).
+* `docs/principles.md#1-vagueness-is-a-violation` — the basis for rejecting
+  Option B (the "both allowed" transport policy without justification).
+* `docs/principles.md#what-architecturally-significant-means-the-adr-trigger` — the three
+  architectural-significance triggers active here.
+* CVE-2026-27825 (MCPwnfluence, CVSS 9.1, February 2026) — supply
+  chain through a compromised MCP server, the direct motivation for
   policy 1 (pinned versions).
-* OX Security disclosure (апрель 2026) — десять CVE в Anthropic MCP
-  SDK stdio transport, включая unauthenticated local HTTP-bind;
-  прямая мотивация policy 3 (no unauthenticated local HTTP MCP).
-* Stacklok ToolHive (`thv`) — оцениваемая containerization-
-  альтернатива; не принята по Принципу 8. См. Re-visit Trigger.
-* `docs/decisions/adr-template.md` — формат MADR 4.0.
+* OX Security disclosure (April 2026) — ten CVEs in the Anthropic MCP
+  SDK stdio transport, including unauthenticated local HTTP bind;
+  the direct motivation for policy 3 (no unauthenticated local HTTP MCP).
+* Stacklok ToolHive (`thv`) — the evaluated containerization
+  alternative; not adopted per Principle 8. See Re-visit Trigger.
+* `docs/decisions/adr-template.md` — MADR 4.0 format.

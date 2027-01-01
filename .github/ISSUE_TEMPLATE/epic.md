@@ -1,10 +1,10 @@
 ---
 name: Epic
-about: Крупная инициатива с sub-issues
+about: A large initiative with sub-issues
 labels: ["type:epic", "needs-triage"]
 ---
 
-## Цель
+## Goal
 
 ## Scope (in)
 

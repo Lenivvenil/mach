@@ -7,54 +7,54 @@
 
 ## Context and Problem Statement
 
-Первая серия установочных документов (`mac-mini-claude-code-setup-final.md` и др.) смешивала Mac-specific шаги (Homebrew, LaunchAgents, Screen Sharing kickstart) с hardware-независимыми (агенты, commands, hooks). Воспроизводимость затрудняется: при миграции на Linux в 2027 или при подключении второй машины нельзя одним действием установить только то, что переносимо.
+The first series of setup documents (`mac-mini-claude-code-setup-final.md` and others) mixed Mac-specific steps (Homebrew, LaunchAgents, Screen Sharing kickstart) with hardware-independent ones (agents, commands, hooks). This hurts reproducibility: when migrating to Linux in 2027 or adding a second machine, there is no single action that installs only what is portable.
 
 ## Decision Drivers
 
-* Горизонт до 2027: возможная миграция с macOS на Linux.
-* Возможность multi-machine setup (MacBook Pro M4 + Mac mini 2018 + будущее).
-* Прагматическая воспроизводимость: hardware-layer проходится раз в годы, universal — на каждую новую машину/пользователя.
-* GUI-зависимые шаги (Full Disk Access, Screen Sharing dialogs) принципиально не автоматизируются.
+* Horizon to 2027: possible migration from macOS to Linux.
+* Possibility of a multi-machine setup (MacBook Pro M4 + Mac mini 2018 + future ones).
+* Pragmatic reproducibility: the hardware layer is done once every few years, universal for every new machine/user.
+* GUI-dependent steps (Full Disk Access, Screen Sharing dialogs) fundamentally cannot be automated.
 
 ## Considered Options
 
-* **Option A: Один universal-setup.sh, который platform-detect'ит и делает всё.** Магический скрипт, внешне простой.
-* **Option B: Строгое разделение: `bootstrap/hardware/<platform>.md` как manual runbook, `bootstrap/universal-setup.sh` только для universal.** Человек руками проходит hardware один раз.
-* **Option C: Гибрид: `bootstrap/hardware/<platform>/install.sh` автоматизированная часть + `manual-steps.md` для GUI-зависимых.** Два файла на платформу.
+* **Option A: One universal-setup.sh that platform-detects and does everything.** A magic script, simple on the outside.
+* **Option B: Strict separation: `bootstrap/hardware/<platform>.md` as a manual runbook, `bootstrap/universal-setup.sh` only for universal.** The human goes through hardware by hand once.
+* **Option C: Hybrid: `bootstrap/hardware/<platform>/install.sh` for the automated part + `manual-steps.md` for the GUI-dependent steps.** Two files per platform.
 
 ## Decision Outcome
 
-Chosen option: **Option B**. GUI-зависимые шаги и system-secret-store нельзя честно автоматизировать без лицензионных или security-нарушений (например, unlocking Keychain через script требует пароля plaintext). Гибрид (C) добавляет сложности без полной автоматизации. Опция A скрывает факт нонavtomat'а и создаёт ложное ожидание.
+Chosen option: **Option B**. GUI-dependent steps and the system secret store cannot be honestly automated without licence or security violations (for example, unlocking Keychain from a script requires a plaintext password). The hybrid (C) adds complexity without full automation. Option A hides the fact that part of it is not automated and creates a false expectation.
 
-Материально: `bootstrap/universal-setup.sh` в начале проверяет `~/.config/claude-mini/platform.done` флаг и отказывается работать без него. Флаг ставится вручную оператором после прохождения hardware runbook'а (читай "я подтверждаю что выполнил hardware setup").
+In concrete terms: `bootstrap/universal-setup.sh` starts by checking the `~/.config/claude-mini/platform.done` flag and refuses to run without it. The operator sets the flag by hand after going through the hardware runbook (read: "I confirm that I have completed the hardware setup").
 
 ### Positive Consequences
 
-* Чистая абстракция: каждый артефакт в одном месте, не в двух.
-* Миграция macOS → Linux = новый hardware-runbook + тот же universal-setup.sh.
-* Universal layer тестируем: на чистой VM можно проверить setup без setup'а всей системы.
-* Documentation честная: "Full Disk Access нельзя автоматизировать" явно сказано, не спрятано за скриптом, который всё равно требует click'а.
+* Clean abstraction: every artifact is in one place, not two.
+* macOS → Linux migration = a new hardware runbook + the same universal-setup.sh.
+* The universal layer is testable: on a clean VM the setup can be checked without setting up the whole system.
+* The documentation is honest: "Full Disk Access cannot be automated" is said explicitly, not hidden behind a script that needs a click anyway.
 
 ### Negative Consequences
 
-* Первое прохождение требует чтения длинного hardware runbook'а (не "просто запусти скрипт").
-* Разделение hardware vs universal — суждение. Есть grey zone (например, `gh` CLI — hardware или universal? CLI сам по себе universal, но install через brew — hardware).
-* Документация растёт: один hardware-runbook на платформу.
+* The first pass requires reading a long hardware runbook (not "just run the script").
+* The hardware vs universal split is a judgement. There is a grey zone (for example, the `gh` CLI — hardware or universal? The CLI itself is universal, but installing it through brew is hardware).
+* Documentation grows: one hardware runbook per platform.
 
 ## Confirmation
 
-Тест воспроизводимости: на чистой macOS VM после hardware runbook'а, `./bootstrap/universal-setup.sh --install` завершается exit 0 и `./bootstrap/universal-setup.sh --check` не показывает drift.
+Reproducibility test: on a clean macOS VM after the hardware runbook, `./bootstrap/universal-setup.sh --install` finishes with exit 0 and `./bootstrap/universal-setup.sh --check` shows no drift.
 
-Тест миграции (будущий): сможет ли Venil на новом Linux-устройстве запустить universal-setup.sh и получить рабочий Claude-стек после прохождения linux-debian.md hardware runbook'а.
+Migration test (future): whether Venil can run universal-setup.sh on a new Linux device and get a working Claude stack after going through the linux-debian.md hardware runbook.
 
 ## Re-visit Trigger
 
-* Claude Code получает cross-platform declarative setup (например, yaml-декларация того, что должно быть в `~/.claude/`).
-* Появляется production-ready infrastructure-as-code tool, который покрывает GUI-зависимые шаги (Ansible + osx modules + workarounds).
-* Множественные платформы (>3 hardware-runbook'ов) — тогда пересмотреть не-objединять ли хотя бы часть через IaC.
+* Claude Code gets a cross-platform declarative setup (for example, a yaml declaration of what must be in `~/.claude/`).
+* A production-ready infrastructure-as-code tool appears that covers the GUI-dependent steps (Ansible + osx modules + workarounds).
+* Multiple platforms (>3 hardware runbooks) — then reconsider whether to merge at least part of them through IaC.
 
 ## Links
 
-* `../architecture/layers.md` — детальное правило отсечки
+* `../architecture/layers.md` — the detailed cut-off rule
 * `bootstrap/universal-setup.sh`
 * `bootstrap/hardware/mac-mini-2018.md`

@@ -9,71 +9,71 @@
 
 ## Context and Problem Statement
 
-На 2026-04-29 проведено интервью с research-Claude о состоянии пайплайна. Интервью вскрыло три структурных разрыва: (1) существующие четыре принципа не называли lazy-by-default поведение LLM явной угрозой — gate'ы зеленели, качество проседало без фиксации; (2) не было ни одного принципа, блокирующего vendor lock-in или обязывающего продолжать работу без LLM; (3) граница «строить на 2-3×, не на 1000×» нигде не зафиксирована, что открывало путь к overengineering под видом «надёжности». Триггер не в хронологии — в том, что три класса нарушений уже происходили без инструмента их именования.
+On 2026-04-29 an interview with research-Claude was held about the state of the pipeline. The interview exposed three structural gaps: (1) the existing four principles did not name the lazy-by-default behaviour of LLMs as an explicit threat, so gates turned green while quality sagged with no record of it; (2) there was no principle that blocks vendor lock-in or obliges the work to continue without an LLM; (3) the boundary "build for 2-3×, not for 1000×" was not recorded anywhere, which opened the way to overengineering under the guise of "reliability". The trigger is not the chronology. It is that three classes of violations were already happening with no instrument for naming them.
 
 ## Decision Drivers
 
-* Lazy-detection должна быть первоклассной инженерной задачей, а не надеждой на внимательность оператора в сессии — без принципа нет и механизма фиксации в `docs/anti-patterns.md`
-* Пайплайн должен быть воспроизводим без Claude Code, без GitHub, без интернета — continuity-контракт нужен как принцип, иначе он остаётся благим пожеланием
-* Vendor-инструмент (Claude Code, GitHub, Cursor) — расходник; все артефакты должны читаться plain text + git + bash — без принципа это тест без grade
-* Overengineering — такой же failure mode, как техдолг; граница «2-3×» должна быть named constraint, не интуицией
-* Существующие P1–P4 были сформулированы мягко («красные флаги», «душный напарник») — размытость нарушала Принцип 1 в самих принципах
+* Lazy detection must be a first-class engineering task, not a hope that the operator stays attentive during the session. Without a principle there is no mechanism for recording it in `docs/anti-patterns.md`
+* The pipeline must be reproducible without Claude Code, without GitHub, without the internet. The continuity contract is needed as a principle, otherwise it remains a good intention
+* A vendor tool (Claude Code, GitHub, Cursor) is a consumable; all artifacts must be readable with plain text + git + bash. Without a principle this is a test without a grade
+* Overengineering is a failure mode just like tech debt; the "2-3×" boundary must be a named constraint, not intuition
+* The existing P1–P4 were worded softly ("red flags", "pedantic partner"), so vagueness violated Principle 1 in the principles themselves
 
 ## Considered Options
 
-* **Вариант A.** Оставить четыре принципа, дополнить runbook'и и operational rules отдельными нормами
-* **Вариант B.** Принять девятипринципную редакцию in-place: ужесточить P1–P4, оставить P5–P6, добавить P7–P9 — выбран
-* **Вариант C.** Разделить на два документа: immutable core principles + mutable operational norms (2-tier)
+* **Option A.** Keep the four principles, add separate norms to the runbooks and operational rules
+* **Option B.** Adopt the nine-principle revision in-place: harden P1–P4, keep P5–P6, add P7–P9 (chosen)
+* **Option C.** Split into two documents: immutable core principles + mutable operational norms (2-tier)
 
 ## Decision Outcome
 
-Chosen option: **Вариант B**, потому что он устраняет все пять drivers в одном контракте и не создаёт новой поверхности рассинхронизации. Принципы 1–4 ужесточены до категорических запретов вместо ориентиров — это применение самого P1 («размытость — нарушение») к документу принципов. Три новых принципа (P7: открытый формат; P8: антихрупкость по домену; P9: перехват-контракт) закрывают ровно те три структурных разрыва, что выявило интервью. Оба альтернативных варианта оставляли разрывы открытыми: Вариант A размывал контракт по нескольким файлам, нарушая P4 (знание живёт в репо); Вариант C добавлял документ без необходимости — нарушение P8 (запас 2-3×, не overengineering). Решение отсылает к P4 (`docs/principles.md` — единственный источник истины для контракта проекта).
+Chosen option: **Option B**, because it addresses all five drivers in one contract and does not create a new surface for desynchronization. Principles 1–4 are hardened into categorical prohibitions instead of guidelines. This applies P1 itself ("vagueness is a violation") to the principles document. Three new principles (P7: open format; P8: antifragility by domain; P9: takeover contract) close exactly the three structural gaps that the interview revealed. Both alternative options left the gaps open: Option A spread the contract over several files, violating P4 (knowledge lives in the repo); Option C added a document without need, which violates P8 (a 2-3× margin, not overengineering). The decision refers to P4 (`docs/principles.md` is the only source of truth for the project contract).
 
 ### Positive Consequences
 
-* Lazy-detection получает именованный принцип (P2, P3) и прямую дорогу к `docs/anti-patterns.md`; каждый раз, когда оператор ловит лень — запись идёт в файл, не теряется между сессиями
-* Continuity-контракт (P9) описывает точно три уровня hand-off — operator может продолжать работу без LLM с точки остановки
-* Vendor independence (P7) — новый тест: «машина без Claude Code, без `gh`, только git+текст+bash» становится обязательным при выборе любого инструмента
+* Lazy detection gets a named principle (P2, P3) and a direct road to `docs/anti-patterns.md`; every time the operator catches laziness, the entry goes into the file and is not lost between sessions
+* The continuity contract (P9) describes exactly three hand-off levels, so the operator can continue the work without an LLM from the point where it stopped
+* Vendor independence (P7) brings a new test: "a machine without Claude Code, without `gh`, only git+text+bash" becomes mandatory when choosing any tool
 
 ### Negative Consequences
 
-* Девять принципов труднее удержать в голове, чем четыре — порог входа для новичка вырос; «тест за час» P4 теперь охватывает девять пунктов
-* P8 (антихрупкость по домену) требует явного указания доменного уровня перед каждым решением о глубине проверки — это дополнительный артефакт к каждому ADR и к DoD
-* P9 (перехват-контракт) материализует STATE.md и session log как обязательные артефакты каждой сессии — дополнительные работы, которых не было в старом pipeline
-* Definition of Done, производный от принципов, вырос с 10 до 14 пунктов — больше чекбоксов, больше поверхности для compliance gap
+* Nine principles are harder to keep in your head than four. The entry barrier for a newcomer has risen; the P4 "one-hour test" now covers nine items
+* P8 (antifragility by domain) requires stating the domain level explicitly before every decision on the depth of checks. This is an additional artifact for every ADR and for the DoD
+* P9 (takeover contract) materializes STATE.md and the session log as mandatory artifacts of every session. This is additional work that the old pipeline did not have
+* The Definition of Done derived from the principles has grown from 10 to 14 items: more checkboxes, more surface for a compliance gap
 
 ## Pros and Cons of the Options
 
-### Вариант A — Оставить четыре принципа, дополнить runbook'и
+### Option A — Keep the four principles, extend the runbooks
 
-* Good, because низкий порог изменения — существующий контракт не ломается
-* Good, because операционные нормы можно обновлять независимо от принципов
-* Bad, because lazy-detection по-прежнему не именована как принцип — нет механизма для `docs/anti-patterns.md` accumulation
-* Bad, because continuity и vendor independence остаются в runbook'ах, а не в контракте — нарушение P4 (знание живёт в репо)
-* Bad, because «красные флаги» и «душный напарник» — мягкие формулировки, которые сами нарушают P1
+* Good, because the threshold for the change is low: the existing contract does not break
+* Good, because operational norms can be updated independently of the principles
+* Bad, because lazy detection is still not named as a principle: there is no mechanism for `docs/anti-patterns.md` accumulation
+* Bad, because continuity and vendor independence stay in runbooks, not in the contract, which violates P4 (knowledge lives in the repo)
+* Bad, because "red flags" and "pedantic partner" are soft wordings that themselves violate P1
 
-### Вариант B — Девятипринципная редакция in-place (выбран)
+### Option B — Nine-principle revision in-place (chosen)
 
-* Good, because единый документ-контракт без рассинхронизации между принципами и нормами
-* Good, because P1–P4 ужесточены до запретов — документ соответствует сам себе
-* Good, because P7–P9 закрывают три структурных разрыва одним PR
-* Bad, because порог входа выше — девять принципов длиннее
-* Bad, because каждый новый принцип добавляет DoD-пункты и friction к pipeline
+* Good, because there is a single contract document with no desynchronization between principles and norms
+* Good, because P1–P4 are hardened into prohibitions: the document conforms to itself
+* Good, because P7–P9 close the three structural gaps in one PR
+* Bad, because the entry barrier is higher: nine principles are longer
+* Bad, because every new principle adds DoD items and friction to the pipeline
 
-### Вариант C — 2-tier: core principles + operational norms (отдельные файлы)
+### Option C — 2-tier: core principles + operational norms (separate files)
 
-* Good, because нормы обновляются без изменения контракта
-* Bad, because два файла расходятся в терминологии — нарушение P4
-* Bad, because не решает проблему мягкости P1–P4 — они остаются в core без ужесточения
-* Bad, because создаётся дополнительная поверхность рассинхронизации — нарушение P8 (overengineering)
+* Good, because norms are updated without changing the contract
+* Bad, because the two files diverge in terminology, which violates P4
+* Bad, because it does not solve the softness of P1–P4: they stay in the core without hardening
+* Bad, because it creates an additional surface for desynchronization, which violates P8 (overengineering)
 
 ## Confirmation
 
-Раз в месяц: проверить, что каждый открытый ADR ссылается хотя бы на один принцип. Раз в квартал: прочитать `docs/principles.md` и `docs/anti-patterns.md` вместе — если в anti-patterns есть паттерн, не покрытый ни одним принципом, это сигнал к пересмотру. Порог пересмотра: три нарушения одного принципа за четыре недели без ADR-поправки означают, что принцип аспирационный, а не оперативный.
+Once a month: check that every open ADR refers to at least one principle. Once a quarter: read `docs/principles.md` and `docs/anti-patterns.md` together. If anti-patterns has a pattern not covered by any principle, that is a signal for revision. Revision threshold: three violations of the same principle within four weeks without an ADR amendment mean that the principle is aspirational, not operational.
 
 ## Re-visit Trigger
 
-Когда в проект входит второй оператор ИЛИ когда один из P7–P9 нарушается три раза подряд без ADR-фиксации — это сигнал, что принцип слишком дорог или неясен и требует переформулировки или разделения.
+When a second operator joins the project OR when one of P7–P9 is violated three times in a row without being recorded in an ADR. This is a signal that the principle is too expensive or unclear and needs rewording or splitting.
 
 ## Links
 

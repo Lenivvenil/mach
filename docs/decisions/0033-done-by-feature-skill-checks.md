@@ -8,89 +8,89 @@
 
 ## Context and Problem Statement
 
-`docs/principles.md` (раздел Definition of Done) и `.github/pull_request_template.md` требуют шагов v1, которых в v2 нет. Это `/review`, `adversarial-critic` внутри него, issue `type:deferred-review`, порог покрытия 80% и проверка `docs-reviewer` и `reliability-reviewer` по путям `bootstrap/`. Раздел о советнике требует два вызова advisor на нетривиальной задаче. Раздел Operational rules ссылается на `/review` и требует еженедельного `/gate-audit`. Разделы ссылаются на runbook-и в `docs/history/`. ADR-0031 разрешил править в принципах только §5–7, поэтому P9 сменил в этих разделах пути, а содержание осталось от v1. В v2 работу от issue до PR ведёт скилл `feature` (`plugin/skills/feature/SKILL.md`, шаги 4–7). Там проверки проекта, сверка с критериями приёмки, критики по затронутым путям и Codex. Двухслойный фильтр ревью ADR-0023 (`verify.sh`, затем LLM-критики) ушёл в `docs/history/` вместе с `/review`.
+`docs/principles.md` (the Definition of Done section) and `.github/pull_request_template.md` require v1 steps that do not exist in v2. These are `/review`, `adversarial-critic` inside it, a `type:deferred-review` issue, the 80% coverage threshold and a check by `docs-reviewer` and `reliability-reviewer` on `bootstrap/` paths. The advisor section requires two advisor calls on a non-trivial task. The Operational rules section refers to `/review` and requires a weekly `/gate-audit`. The sections refer to runbooks in `docs/history/`. ADR-0031 allowed editing only §5–7 in the principles, so P9 changed the paths in these sections, while the content stayed from v1. In v2 the work from issue to PR is driven by the `feature` skill (`plugin/skills/feature/SKILL.md`, steps 4–7). It has the project checks, the comparison with acceptance criteria, critics by the touched paths and Codex. The two-layer review filter of ADR-0023 (`verify.sh`, then LLM critics) went to `docs/history/` together with `/review`.
 
 ## Decision Drivers
 
-* Один источник того, что значит «готово». Шаблон PR и принципы не требуют шага, которого нет в скилле, а скилл не делает проверки, которой нет в шаблоне.
-* Каждое требование называет отказ, который оно предотвращает. Требование без такого отказа не переносится.
-* Автор PR видит в шаблоне то, что он действительно должен приложить.
-* Правило о проверках не ссылается на механизм, которого нет.
+* One source for what "done" means. The PR template and the principles do not require a step that is not in the skill, and the skill does not run a check that is not in the template.
+* Every requirement names the failure it prevents. A requirement without such a failure is not carried over.
+* The PR author sees in the template what they actually have to attach.
+* A rule about checks does not refer to a mechanism that does not exist.
 
 ## Considered Options
 
-* **Option A.** Done определяется шагами 4–7 скилла `feature`. Шаблон PR повторяет состав PR из шага 7. Раздел о триггере ADR остаётся. Раздел о двух вызовах advisor удаляется. ADR-0023 заменяется этим решением.
-* **Option B.** Разделы остаются как запись v1 с пометкой в заголовке. Шаблон PR не меняется.
-* **Option C.** В принципах пишется отдельный чеклист Done для v2, и скилл `feature` ссылается на него.
+* **Option A.** Done is defined by steps 4–7 of the `feature` skill. The PR template repeats the PR contents from step 7. The section on the ADR trigger stays. The section on two advisor calls is removed. ADR-0023 is superseded by this decision.
+* **Option B.** The sections stay as a v1 record with a note in the heading. The PR template does not change.
+* **Option C.** A separate Done checklist for v2 is written in the principles, and the `feature` skill refers to it.
 
 ## Decision Outcome
 
-Chosen option: **Option A**, because только он даёт один источник (драйвер 1). Опция B оставляет в шаблоне требования к несуществующим шагам, и автор PR либо ставит ложные галочки, либо стирает их руками. Опция C даёт два текста об одном, и они расходятся, как расходились `feature.md` и установщик в ADR-0018. Решение опирается на `docs/principles.md §3`: проверки проекта идут командами проекта, а критики добавляются после них.
+Chosen option: **Option A**, because only it gives one source (driver 1). Option B leaves requirements for non-existent steps in the template, and the PR author either ticks false checkboxes or erases them by hand. Option C gives two texts about the same thing, and they diverge, as `feature.md` and the installer diverged in ADR-0018. The decision rests on `docs/principles.md §3`: project checks are run with the project's commands, and critics are added after them.
 
-Содержание решения.
+Contents of the decision.
 
-1. **Definition of Done.** Изменение готово, когда выполнены шаги 4–7 скилла `feature` и их результат приложен к PR, CI зелёный, а PR влил владелец. Раздел принципов называет эти условия и ссылается на скилл. Своего списка он не держит.
-2. **Шаблон PR.** Разделы шаблона такие. What & Why с `Closes #N` и ссылкой на ADR, если он был. Таблица критериев приёмки (covered / partial / missing). Проверки проекта с результатом. Итог ревью, то есть какие критики и Codex запускались, что принято, что отклонено и почему. Что осталось владельцу.
-3. **Триггер ADR.** Раздел остаётся по содержанию. Ссылка на runbook в `docs/history/` убирается, раздел сам становится источником.
-4. **Советник.** Раздел «нетривиальная задача (триггер для advisor × 2)» удаляется. Отказа, который предотвращают два обязательных вызова, в v2 не названо. Advisor остаётся инструментом, который модель вызывает по своему решению.
-5. **ADR-0023** получает статус superseded by 0033. Слой 1 в v2 — команды проекта в шаге 4 скилла `feature`, слой 2 — критики и Codex в шаге 6.
-6. **Operational rules.** Правило «детерминированный тулинг раньше LLM-проверок» остаётся и ссылается на порядок шагов скилла `feature` (шаг 4 раньше шага 6). Правило о ROI проверок с еженедельным `/gate-audit` заменяется условием входа. Проверка, шаг или пункт промпта добавляются в харнесс, только если названа ошибка, которую они предотвращают. Еженедельного аудита нет.
-7. **Скилла `issue` нет.** Запись задачи идёт через `gh issue create` и шаблоны `.github/ISSUE_TEMPLATE/`. Аудит тикетов `audit-pass`, который применял к тикетам двухслойную схему ADR-0023, не переносится.
+1. **Definition of Done.** A change is done when steps 4–7 of the `feature` skill are completed and their result is attached to the PR, CI is green, and the owner has merged the PR. The principles section names these conditions and refers to the skill. It does not keep a list of its own.
+2. **PR template.** The template sections are as follows. What & Why with `Closes #N` and a link to the ADR, if there was one. A table of acceptance criteria (covered / partial / missing). Project checks with the result. The review outcome, that is, which critics and Codex were run, what was accepted, what was rejected and why. What is left to the owner.
+3. **ADR trigger.** The section stays as it is in content. The link to the runbook in `docs/history/` is removed, the section itself becomes the source.
+4. **Advisor.** The section "non-trivial task (trigger for advisor × 2)" is removed. No failure prevented by two mandatory calls is named in v2. The advisor remains a tool that the model calls at its own discretion.
+5. **ADR-0023** gets the status superseded by 0033. Layer 1 in v2 is the project's commands in step 4 of the `feature` skill, layer 2 is the critics and Codex in step 6.
+6. **Operational rules.** The rule "deterministic tooling before LLM checks" stays and refers to the order of steps in the `feature` skill (step 4 before step 6). The rule on the ROI of checks with a weekly `/gate-audit` is replaced by an entry condition. A check, a step or a prompt item is added to the harness only if the error it prevents is named. There is no weekly audit.
+7. **There is no `issue` skill.** A task is recorded through `gh issue create` and the templates in `.github/ISSUE_TEMPLATE/`. The ticket audit `audit-pass`, which applied the two-layer scheme of ADR-0023 to tickets, is not carried over.
 
-Уточнение ADR-0031. К разрешённым правкам `docs/principles.md` постоянно добавляются разделы Definition of Done, триггер ADR, триггер advisor и Operational rules. Остальные разделы по-прежнему правятся только через ADR.
+Clarification of ADR-0031. The sections Definition of Done, ADR trigger, advisor trigger and Operational rules are permanently added to the allowed edits of `docs/principles.md`. The other sections are still edited only through an ADR.
 
 ### Positive Consequences
 
-* Шаблон PR требует только то, что скилл `feature` делает и прикладывает.
-* В принципах больше нет ссылок на runbook-и `docs/history/` как на действующие.
+* The PR template requires only what the `feature` skill does and attaches.
+* The principles no longer contain links to `docs/history/` runbooks as if they were in force.
 
 ### Negative Consequences
 
-* Без аудита проверка, которая перестала ловить ошибки, остаётся, пока её не заметят на ревью.
-* Порог покрытия 80% уходит. Покрытие проверяется, только если его проверяют команды самого проекта.
-* PR, собранный без скилла `feature`, заполняет шаблон руками. Честность таблицы приёмки проверяет только владелец при вливании.
-* Изменение шагов скилла требует правки шаблона PR в том же PR. Это держится на ревью, теста на совпадение нет. Пропуск всплывёт как пункт шаблона, который скилл не заполняет.
+* Without an audit, a check that has stopped catching errors stays until someone notices it in review.
+* The 80% coverage threshold goes away. Coverage is checked only if the project's own commands check it.
+* A PR put together without the `feature` skill fills in the template by hand. The honesty of the acceptance table is checked only by the owner when merging.
+* Changing the steps of the skill requires editing the PR template in the same PR. This rests on review, there is no test that they match. An omission will surface as a template item that the skill does not fill in.
 
 ## Pros and Cons of the Options
 
 ### Option A
 
-* Good, because источник один, и шаблон совпадает с работой скилла.
-* Good, because требования без названного отказа уходят.
-* Bad, because порог покрытия пропадает для проектов, где его не задают свои команды.
-* Bad, because совпадение шаблона и скилла держится на ревью.
+* Good, because there is one source, and the template matches what the skill does.
+* Good, because requirements without a named failure go away.
+* Bad, because the coverage threshold disappears for projects whose own commands do not set it.
+* Bad, because the match between the template and the skill rests on review.
 
 ### Option B
 
-* Good, because ничего не меняется, и нового текста для ревью нет.
-* Bad, because шаблон требует `/review` и `type:deferred-review`, которых нет.
-* Bad, because агент, читающий принципы, получает правила v1 как действующие.
+* Good, because nothing changes, and there is no new text to review.
+* Bad, because the template requires `/review` and `type:deferred-review`, which do not exist.
+* Bad, because an agent reading the principles gets v1 rules as if they were in force.
 
 ### Option C
 
-* Good, because Done читается в принципах без перехода в скилл.
-* Bad, because два текста об одном расходятся при первой правке скилла.
+* Good, because Done can be read in the principles without going to the skill.
+* Bad, because two texts about the same thing diverge at the first edit of the skill.
 
 ## Confirmation
 
-* После принятия ADR отдельный PR правит `docs/principles.md`, `.github/pull_request_template.md` и ADR-0023 (статус superseded, `Superseded-by: 0033`). После него проверки такие.
-  * `grep -nE 'docs/history|/review|/codex-review|deferred-review|adversarial-critic|docs-reviewer|reliability-reviewer|80%|advisor × 2|gate-audit' docs/principles.md .github/pull_request_template.md` ничего не находит.
-  * `grep -c '^- \[ \]' .github/pull_request_template.md` печатает 0. Шаблон просит отчёт, а не галочки.
-  * В шаблоне есть заголовки разделов из п. 2, по одному на раздел.
-* Первый PR, собранный скиллом `feature` после этого, заполняет шаблон без пустых и ложных пунктов.
+* After the ADR is accepted, a separate PR edits `docs/principles.md`, `.github/pull_request_template.md` and ADR-0023 (status superseded, `Superseded-by: 0033`). After it the checks are as follows.
+  * `grep -nE 'docs/history|/review|/codex-review|deferred-review|adversarial-critic|docs-reviewer|reliability-reviewer|80%|advisor × 2|gate-audit' docs/principles.md .github/pull_request_template.md` finds nothing.
+  * `grep -c '^- \[ \]' .github/pull_request_template.md` prints 0. The template asks for a report, not for checkboxes.
+  * The template has the headings of the sections from item 2, one per section.
+* The first PR put together by the `feature` skill after this fills in the template without empty or false items.
 
 ## Reversibility
 
-Решение снимается новым ADR. Тексты v1 лежат в `docs/history/docs/runbooks/`, их можно вернуть копированием.
+The decision is lifted by a new ADR. The v1 texts are in `docs/history/docs/runbooks/`, they can be brought back by copying.
 
 ## Re-visit Trigger
 
-* Скилл `feature` меняет состав PR, а шаблон остаётся прежним. Тогда нужен тест на совпадение, а не ревью.
-* В проекте на харнессе влит PR, где пропущенная проверка нашлась бы по порогу покрытия. Тогда порог возвращается как пункт конфига.
+* The `feature` skill changes the contents of the PR, while the template stays the same. Then a test for the match is needed, not review.
+* In a project on the harness, a PR is merged where a missed check would have been found by the coverage threshold. Then the threshold comes back as a config item.
 
 ## Links
 
 * Supersedes [0023](0023-two-layer-review-gate.md).
-* Amends [0031](0031-project-scoped-plugin-two-layer-deploy.md): перечень разрешённых правок `docs/principles.md`.
-* Related: [0029](0029-nine-principle-hardened-revision.md) (принципы), [0018](0018-per-project-command-installation.md) (расхождение копий).
+* Amends [0031](0031-project-scoped-plugin-two-layer-deploy.md): the list of allowed edits of `docs/principles.md`.
+* Related: [0029](0029-nine-principle-hardened-revision.md) (principles), [0018](0018-per-project-command-installation.md) (divergence of copies).
 * `docs/port/followups.md`: «No `issue` skill in P5», «DoD in principles.md and the PR template still describe v1».

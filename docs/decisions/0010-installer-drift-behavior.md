@@ -8,65 +8,65 @@
 
 ## Context and Problem Statement
 
-`bootstrap/universal-setup.sh --install` сегодня поступает нечестно, когда файл в
-`~/.claude/` существует и отличается от репо-источника: печатает `warn
-"... exists, not overwriting; use --force"` и **завершает установку с exit 0**,
-оставляя stale-файл на месте. То есть «установка прошла» при фактическом drift —
-пользователь видит зелёный выход, но `~/.claude/` не синхронизирован с репо.
+`bootstrap/universal-setup.sh --install` today behaves dishonestly when a file in
+`~/.claude/` exists and differs from the repo source: it prints `warn
+"... exists, not overwriting; use --force"` and **finishes the install with exit 0**,
+leaving the stale file in place. In other words, "the install succeeded" while there is
+actual drift — the user sees a green exit, but `~/.claude/` is not in sync with the repo.
 
-Это противоречит сразу двум явно зафиксированным инвариантам:
+This contradicts two explicitly recorded invariants at once:
 
-1. **ADR-0001 Confirmation:** baseline подтверждается тем, что на чистой машине
-   `--install` завершается exit 0 **и** `--check` не показывает drift. Если
-   `--install` молча пропускает отличающиеся файлы, то комбинация
-   «`--install` → 0, `--check` → drift > 0» становится штатным состоянием и
-   baseline-verification теряет смысл.
-2. **Principle 1 («красные флаги вместо трейдоффов»):** exit 0 при наличии
-   несинхронизированных файлов — это замаскированный drift, не компромисс.
-3. **ADR-0008 philosophy of honesty:** «Documentation честная: "Full Disk Access
-   нельзя автоматизировать" явно сказано, не спрятано за скриптом». Installer
-   должен придерживаться той же планки — не прятать состояние за зелёным exit.
+1. **ADR-0001 Confirmation:** the baseline is confirmed when, on a clean machine,
+   `--install` finishes with exit 0 **and** `--check` shows no drift. If
+   `--install` silently skips files that differ, then the combination
+   "`--install` → 0, `--check` → drift > 0" becomes a normal state and
+   baseline-verification loses its meaning.
+2. **Principle 1 ("red flags over trade-offs"):** exit 0 with
+   unsynchronized files present is masked drift, not a compromise.
+3. **ADR-0008 philosophy of honesty:** "The documentation is honest: "Full Disk Access
+   cannot be automated" is said explicitly, not hidden behind a script". The installer
+   must hold to the same bar — not hide state behind a green exit.
 
-Решить нужно: при расхождении между `src` и `dst` в режиме `--install` без
-`--force` — что делает скрипт? Сегодняшнее «warn + continue + exit 0» держать
-нельзя; чем заменить.
+What has to be decided: when `src` and `dst` diverge in `--install` mode without
+`--force`, what does the script do? Today's "warn + continue + exit 0" cannot
+stay; what replaces it.
 
-**Scope:** этот ADR касается только whole-file copy через `copy_file()`
+**Scope:** this ADR covers only whole-file copy via `copy_file()`
 (agents, skills, commands, hooks, scripts, templates). `~/.claude/settings.json`
-патчится через jq-merge — это отдельная семантика (идемпотентный merge по
-ключам, не byte-equality), вне scope. Если в будущем jq-merge начнёт менять
-существующие значения, это предмет отдельного ADR.
+is patched through a jq-merge — that is a separate semantics (idempotent merge by
+keys, not byte-equality), out of scope. If the jq-merge ever starts changing
+existing values, that is the subject of a separate ADR.
 
 ## Decision Drivers
 
-* Сохранить идемпотентность: identical bytes → silent skip → exit 0
-  (это свойство уже используется в ADR-0001 confirmation и не обсуждается).
-* Не разрушать локальные правки оператора без явного согласия
-  (Principle 3: destructive actions — в категории «с approval»).
-* Поддерживать non-interactive режим: скрипт вызывается из CI
-  (`baseline-verification` job), `/bootstrap` slash-команды, будущих runbook'ов.
-* Exit code должен различать «успех», «drift требует решения», «crash».
-* Сделать drift видимым. Оператор должен узнать о расхождении при первой же
-  попытке установки, а не при следующем явном `--check`.
+* Preserve idempotency: identical bytes → silent skip → exit 0
+  (this property is already used in the ADR-0001 confirmation and is not up for discussion).
+* Do not destroy the operator's local edits without explicit consent
+  (Principle 3: destructive actions are in the "with approval" category).
+* Support non-interactive mode: the script is called from CI
+  (the `baseline-verification` job), the `/bootstrap` slash command, future runbooks.
+* The exit code must distinguish "success", "drift needs a decision", "crash".
+* Make drift visible. The operator must learn about the divergence on the very first
+  install attempt, not on the next explicit `--check`.
 
 ## Considered Options
 
-* **Option 0 — Status quo: warn-and-skip, exit 0.** `--install` без `--force`
-  печатает warning и идёт дальше. Пересматриваемое состояние.
-* **Option A — `--force` становится default для `--install`.** Любое отличие
-  перезаписывается источником молча. Флаг `--force` остаётся синонимом / no-op
-  для совместимости.
-* **Option B — Abort-on-drift: exit 3 (или новый exit 4) + diff, если нет
-  `--force`.** При обнаружении первого расхождения (либо после обхода всего
-  дерева — см. ниже под-вариант) скрипт печатает unified diff и выходит с
-  ненулевым кодом. Чтобы применить — оператор явно передаёт `--force`.
-* **Option C — Раздельные глаголы: `--install` только создаёт отсутствующее,
-  `--update` перезаписывает существующее.** Расхождение в `--install` больше
-  не проблема скрипта — это проблема того, что оператор не вызвал `--update`.
+* **Option 0 — Status quo: warn-and-skip, exit 0.** `--install` without `--force`
+  prints a warning and moves on. The state under review.
+* **Option A — `--force` becomes the default for `--install`.** Any difference
+  is silently overwritten by the source. The `--force` flag remains a synonym / no-op
+  for compatibility.
+* **Option B — Abort-on-drift: exit 3 (or a new exit 4) + diff, if there is no
+  `--force`.** On the first divergence found (or after walking the whole
+  tree — see the sub-variant below) the script prints a unified diff and exits with
+  a non-zero code. To apply — the operator explicitly passes `--force`.
+* **Option C — Separate verbs: `--install` only creates what is missing,
+  `--update` overwrites what exists.** A divergence in `--install` is no longer
+  the script's problem — the problem is that the operator did not call `--update`.
 
-Interactive prompt (y/n per файл) рассмотрен и отвергнут до голосования:
-требует TTY, ломает CI `baseline-verification` (ADR-0001) и `/bootstrap`
-автомат. Если когда-нибудь понадобится — под флагом `--interactive`, отдельно.
+An interactive prompt (y/n per file) was considered and rejected before the vote:
+it requires a TTY, breaks the CI `baseline-verification` (ADR-0001) and the `/bootstrap`
+automation. If it is ever needed — behind an `--interactive` flag, separately.
 
 ## Decision Outcome
 
@@ -74,124 +74,124 @@ Chosen option: **Option B — abort-on-drift with --force escape hatch.**
 
 Rationale:
 
-* Сохраняет идемпотентность (identical → exit 0).
-* Переводит деструктивное действие в категорию «с approval» из Principle 3:
-  перезапись локальных правок требует явного `--force` на каждом запуске.
-* Surface'ит drift через ненулевой exit и diff — оператор узнаёт о расхождении
-  в момент запуска, не постфактум.
-* Совместим с CI: `baseline-verification` на чистой машине расхождений не даёт,
+* Preserves idempotency (identical → exit 0).
+* Moves the destructive action into the "with approval" category of Principle 3:
+  overwriting local edits requires an explicit `--force` on every run.
+* Surfaces drift through a non-zero exit and a diff — the operator learns about the
+  divergence at run time, not after the fact.
+* Compatible with CI: `baseline-verification` on a clean machine produces no divergence,
   `--install` → 0.
-* Легче откатить, чем Option A: «случайно перезаписали локальные правки»
-  невозможно получить молча.
+* Easier to roll back than Option A: "accidentally overwrote local edits"
+  cannot happen silently.
 
-Option A отвергается как симметричный к статус-кво вид нечестности: Status Quo
-прячет stale-файлы за зелёным exit; Option A прячет потерянные локальные
-правки за зелёным exit. Оба варианта нарушают Principle 1.
+Option A is rejected as a kind of dishonesty symmetric to the status quo: Status Quo
+hides stale files behind a green exit; Option A hides lost local
+edits behind a green exit. Both options violate Principle 1.
 
-Option C отвергается как расширение публичного API без достаточного повода:
-два глагола вместо одного с флагом — лишняя surface area, и `--update` всё
-равно придётся обогащать семантикой drift-detection.
+Option C is rejected as an extension of the public API without sufficient reason:
+two verbs instead of one with a flag is extra surface area, and `--update` would
+still have to be enriched with drift-detection semantics.
 
 ### Implementation sketch (for Option B)
 
-Предметно (не реализация — намерение, которое ADR фиксирует):
+Specifically (not the implementation — the intent that the ADR records):
 
-* `copy_file()` в режиме `--install` без `--force` при `cmp -s` → false:
-  печатает `diff -u dst src`, инкрементирует `DRIFT`, **не завершает скрипт
-  немедленно** — продолжает обход, чтобы показать полный список drift.
-* После финального обхода: если `DRIFT > 0` — exit 4 (новый код, отличается
-  от «3 = generic error»).
-* С `--force`: старое поведение (overwrite).
-* Help-текст `--force` меняется с «опасно» на «required to overwrite existing
-  files that differ from the repo source».
-* Exit codes документируются в header комментарии и в `--help`:
-  * 0 — ok (identical everywhere, или overwritten with `--force`)
-  * 1 — hardware layer не пройден
-  * 2 — отсутствуют обязательные зависимости
+* `copy_file()` in `--install` mode without `--force` when `cmp -s` → false:
+  prints `diff -u dst src`, increments `DRIFT`, **does not terminate the script
+  immediately** — continues the walk to show the full list of drift.
+* After the final walk: if `DRIFT > 0` — exit 4 (a new code, different
+  from "3 = generic error").
+* With `--force`: the old behaviour (overwrite).
+* The `--force` help text changes from "dangerous" to "required to overwrite existing
+  files that differ from the repo source".
+* Exit codes are documented in the header comment and in `--help`:
+  * 0 — ok (identical everywhere, or overwritten with `--force`)
+  * 1 — hardware layer not completed
+  * 2 — required dependencies are missing
   * 3 — script/runtime crash
   * 4 — drift detected, `--force` required
 
 ### Positive Consequences
 
-* Честный exit code. «Зелёный» означает «синхронизировано», не «я попытался».
-* ADR-0001 Confirmation-тест снова работает предсказуемо: на чистой машине
-  `--install` exit 0, повторный `--install` exit 0, разошедшиеся файлы видны.
-* Оператор не теряет локальные правки случайно: для перезаписи нужен явный
-  `--force` с осознанием, что именно будет перезаписано (diff уже показан).
-* CI-friendly: job падает на drift без human-in-the-loop.
-* Симметрия с `--check`: `--check` печатает drift и exit 0 (diagnostic);
-  `--install` печатает тот же drift и exit 4 (actionable) — один и тот же
-  сигнал, разные режимы ответа.
+* An honest exit code. "Green" means "synchronized", not "I tried".
+* The ADR-0001 Confirmation test works predictably again: on a clean machine
+  `--install` exits 0, a repeated `--install` exits 0, diverged files are visible.
+* The operator does not lose local edits by accident: overwriting requires an explicit
+  `--force` with awareness of what exactly will be overwritten (the diff has already been shown).
+* CI-friendly: the job fails on drift without a human in the loop.
+* Symmetry with `--check`: `--check` prints drift and exits 0 (diagnostic);
+  `--install` prints the same drift and exits 4 (actionable) — the same
+  signal, different response modes.
 
 ### Negative Consequences
 
-* **Новые пользователи могут получить exit 4 на первом запуске**, если в
-  `~/.claude/` что-то уже лежит (например, прошлый ручной setup, или артефакты
-  другого инструмента, перезаписавшего наши файлы). Пункт в runbook про
-  «если видишь exit 4 — просмотри diff и реши: `--force` или снять файл».
-* **Двусмысленность при первой миграции на эту семантику.** Пользователи,
-  которые полагались на старое warn-and-skip поведение и имеют локально
-  изменённые файлы в `~/.claude/`, при обновлении скрипта внезапно получат
-  exit 4. Требуется migration note в CHANGELOG + upgrade-runbook.
-* **Новый exit code 4** — это публичный API. Любой downstream (CI job,
-  другой скрипт, `/bootstrap` command) должен знать о нём. Изменение контракта
-  → версионирование (минимум bump в commit message scope; желательно —
-  зафиксировать semver скрипта, которого пока нет).
-* **Diff-спам для больших расхождений.** Если drift на 30 файлах —
-  unified diff * 30 может быть нечитаем. Mitigation: `head -20` per файл,
-  как уже сделано в `--check`; финальная сводка «N files differ, run `--check`
-  for full diff».
-* **Теряется свойство «always succeeds».** Скрипты / автоматизации, которые
-  игнорировали exit code из `--install` в предположении «оно всегда 0 если
-  ничего не крашится», сломаются. Нужно явное сообщение в PR issue #26.
-* **Не решает deeper проблему source-of-truth.** Если оператор хочет, чтобы
-  его локальная правка в `~/.claude/agents/foo.md` **жила** — сейчас нет
-  механизма: repo всегда побеждает. ADR не обещает решить это; он честно
-  фиксирует «локальные правки `~/.claude/` не поддерживаются, репо — единственный
-  источник истины; хочешь править — правь в репо и запускай `--install`».
+* **New users may get exit 4 on the first run** if there is already something in
+  `~/.claude/` (for example, a past manual setup, or artifacts of
+  another tool that overwrote our files). A runbook item about
+  "if you see exit 4 — look through the diff and decide: `--force` or remove the file".
+* **Ambiguity on the first migration to this semantics.** Users
+  who relied on the old warn-and-skip behaviour and have locally
+  modified files in `~/.claude/` will suddenly get exit 4 when the script is updated.
+  A migration note in the CHANGELOG + upgrade runbook is required.
+* **The new exit code 4** is public API. Any downstream (CI job,
+  another script, the `/bootstrap` command) must know about it. A contract change
+  → versioning (at minimum a bump in the commit message scope; preferably —
+  pin a semver for the script, which does not exist yet).
+* **Diff spam for large divergences.** If there is drift in 30 files —
+  unified diff * 30 may be unreadable. Mitigation: `head -20` per file,
+  as `--check` already does; a final summary "N files differ, run `--check`
+  for full diff".
+* **The "always succeeds" property is lost.** Scripts / automations that
+  ignored the exit code of `--install` on the assumption that "it is always 0 if
+  nothing crashes" will break. An explicit message is needed in the PR for issue #26.
+* **Does not solve the deeper source-of-truth problem.** If the operator wants
+  their local edit in `~/.claude/agents/foo.md` to **live** — there is currently no
+  mechanism: the repo always wins. The ADR does not promise to solve this; it honestly
+  records "local edits to `~/.claude/` are not supported, the repo is the only
+  source of truth; if you want to edit — edit in the repo and run `--install`".
 * **Reversibility:** rollback requires reverting exit-code-4 semantics in `universal-setup.sh`, updating any CI jobs that check the installer exit code, and communicating the change to operators; estimated effort: low (single-file change, no data migration).
 
 ## Confirmation
 
-На `main` после merge этого ADR и реализации:
+On `main` after this ADR and the implementation are merged:
 
-1. На чистой машине после hardware runbook: `--install` → exit 0, `--check` →
-   exit 0, no drift. (тот же критерий что в ADR-0001)
-2. Модифицировать вручную `~/.claude/agents/adr-reviewer.md` (добавить пробел),
-   запустить `--install`: exit 4, diff виден, файл не перезаписан.
-3. Повторить (2) с `--force`: exit 0, файл перезаписан.
-4. `--check` после (3): exit 0, no drift.
-5. Модифицировать `~/.claude/settings.json` через jq-merge (добавить ключ,
-   который уже есть в целевой конфигурации): `--install` остаётся idempotent,
-   exit 0 (подтверждает, что jq-merge путь не тригерит exit 4).
+1. On a clean machine after the hardware runbook: `--install` → exit 0, `--check` →
+   exit 0, no drift. (the same criterion as in ADR-0001)
+2. Modify `~/.claude/agents/adr-reviewer.md` by hand (add a space),
+   run `--install`: exit 4, the diff is visible, the file is not overwritten.
+3. Repeat (2) with `--force`: exit 0, the file is overwritten.
+4. `--check` after (3): exit 0, no drift.
+5. Modify `~/.claude/settings.json` through a jq-merge (add a key
+   that already exists in the target configuration): `--install` stays idempotent,
+   exit 0 (confirms that the jq-merge path does not trigger exit 4).
 
-Интеграционный тест добавляется в тот же `baseline-verification` CI job.
-Перед merge'ем проверить, что CI job трактует любой non-zero exit как failure
-(иначе exit 4 проигнорируется и smoke-тест драйверит ложный green).
+An integration test is added to the same `baseline-verification` CI job.
+Before merging, check that the CI job treats any non-zero exit as a failure
+(otherwise exit 4 is ignored and the smoke test drives a false green).
 
 **Note (2026-04-24):** `baseline-verification` CI job does not yet exist in `.github/workflows/`. Confirmation items 1–4 above are verified locally only. Creating the CI job is tracked separately.
 
 ## Re-visit Trigger
 
-* Появится требование поддерживать локальные правки `~/.claude/` как первого
-  класса (например, per-user overrides без форка репо). Тогда — новый ADR про
+* A requirement appears to support local edits to `~/.claude/` as first
+  class (for example, per-user overrides without forking the repo). Then — a new ADR on
   merge-strategy / layered config.
-* Появится `--interactive` режим (прямо сейчас отвергнут); если войдёт —
-  пересмотреть exit code matrix.
-* Переход на declarative setup (yaml-манифест `~/.claude/` содержимого) —
-  см. ADR-0008 re-visit trigger; тогда семантика `--install` уходит целиком.
-* Если exit code 4 начнёт конфликтовать с соглашением какого-то внешнего
-  инструмента, встроенного в pipeline.
+* An `--interactive` mode appears (rejected right now); if it goes in —
+  revisit the exit code matrix.
+* A move to a declarative setup (a yaml manifest of `~/.claude/` contents) —
+  see the ADR-0008 re-visit trigger; then the `--install` semantics goes away entirely.
+* If exit code 4 starts to conflict with a convention of some external
+  tool embedded in the pipeline.
 
 ## Links
 
-* `docs/decisions/0001-baseline-state-at-takeover.md` — Confirmation clause,
-  которую этот ADR укрепляет.
+* `docs/decisions/0001-baseline-state-at-takeover.md` — the Confirmation clause
+  that this ADR strengthens.
 * `docs/decisions/0008-hardware-universal-split.md` — philosophy of honesty
   over hidden automation.
-* `docs/principles.md#четыре-директивы` — Principle 1 (красные флаги),
-  Principle 3 (автоматизировать только низкорискованное).
-* `docs/principles.md#что-значит-архитектурно-значимо` — критерий «публичный
-  API» и «ограничение, которое трудно снять через 6 месяцев».
-* GitHub issue #26 — исходная постановка.
+* `docs/principles.md#four-directives` — Principle 1 (red flags),
+  Principle 3 (automate only low-risk).
+* `docs/principles.md#what-architecturally-significant-means-the-adr-trigger` — the "public
+  API" criterion and "a constraint that is hard to lift 6 months later".
+* GitHub issue #26 — the original problem statement.
 * `bootstrap/universal-setup.sh` — `copy_file()` function, exit code header.

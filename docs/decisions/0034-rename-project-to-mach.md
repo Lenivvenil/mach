@@ -8,69 +8,69 @@
 
 ## Context and Problem Statement
 
-Claude Code 2.1.289 отклоняет имя плагина `claude-mini`: `claude plugin validate plugin --strict` пишет, что имя зарезервировано, потому что сторонний плагин не может начинаться с `claude-`. CI проходит только потому, что закрепил версию 2.1.283 (`.github/workflows/ci.yml:111`). Первый же подъём этой версии делает CI красным для каждого PR. Проект публичный, под MIT, и рассчитан на чужих пользователей, поэтому имя нужно международное и короткое. У владельца есть своё имя для этой темы: MACH, Managed AI-Assisted Change. Под ним весной 2026 были два закрытых репозитория с методологией (`Lenivvenil/mach`, `Lenivvenil/mach-1`), без реализации.
+Claude Code 2.1.289 rejects the plugin name `claude-mini`: `claude plugin validate plugin --strict` says that the name is reserved, because a third-party plugin cannot start with `claude-`. CI passes only because it pinned version 2.1.283 (`.github/workflows/ci.yml:111`). The very first bump of this version makes CI red for every PR. The project is public, under MIT, and is meant for users other than the owner, so the name has to be international and short. The owner has their own name for this theme: MACH, Managed AI-Assisted Change. In spring 2026 there were two private repositories with the methodology under it (`Lenivvenil/mach`, `Lenivvenil/mach-1`), without an implementation.
 
 ## Decision Drivers
 
-* `claude plugin validate plugin --strict` проходит на текущей версии Claude Code, и закрепление версии в CI можно поднимать.
-* Одно имя у репозитория, плагина, marketplace, команд и файлов в развёрнутых проектах. Два имени у одной вещи путают пользователя и расходятся в документации.
-* Развёрнутые проекты (Mac mini, likec4) переходят на новое имя одной командой `setup/harness apply`, без ручной правки файлов.
-* Имя понятно без русского контекста и не занято среди харнессов для Claude Code.
+* `claude plugin validate plugin --strict` passes on the current version of Claude Code, and the version pin in CI can be raised.
+* One name for the repository, the plugin, the marketplace, the commands and the files in deployed projects. Two names for one thing confuse the user and diverge in the documentation.
+* Deployed projects (Mac mini, likec4) move to the new name with a single `setup/harness apply` command, without editing files by hand.
+* The name is understandable without Russian context and is not taken among harnesses for Claude Code.
 
 ## Considered Options
 
-* **Option A.** Всё становится MACH: репозиторий, плагин, marketplace, файл конфига проекта, каталог состояния, переменные окружения. `setup/harness apply` переносит старые записи развёрнутого проекта на новые. Старые репозитории `mach` и `mach-1` архивируются.
-* **Option B.** Меняются только имя плагина и marketplace на `mach`. Репозиторий, конфиг `claude-mini.json`, каталог состояния и переменные остаются со старым именем.
-* **Option C.** Новое придуманное слово вместо MACH, например `jig` или `stanok`.
+* **Option A.** Everything becomes MACH: the repository, the plugin, the marketplace, the project config file, the state directory, the environment variables. `setup/harness apply` moves the old entries of a deployed project to the new ones. The old repositories `mach` and `mach-1` are archived.
+* **Option B.** Only the plugin and marketplace names change to `mach`. The repository, the `claude-mini.json` config, the state directory and the variables keep the old name.
+* **Option C.** A new invented word instead of MACH, for example `jig` or `stanok`.
 
 ## Decision Outcome
 
-Chosen option: **Option A**, because только он даёт одно имя (драйвер 2). Опция B снимает поломку CI, но оставляет пользователю плагин `mach`, который читает `.claude/claude-mini.json`, и это та же путаница двух текстов об одном, что описана в ADR-0033. Опция C отклонена владельцем: MACH уже несёт смысл проекта, а `jig` занят консольным агентом, `stanok` непонятен вне русского языка.
+Chosen option: **Option A**, because only it gives one name (driver 2). Option B removes the CI breakage, but leaves the user with a `mach` plugin that reads `.claude/claude-mini.json`, and this is the same confusion of two texts about one thing that is described in ADR-0033. Option C was rejected by the owner: MACH already carries the meaning of the project, while `jig` is taken by a console agent and `stanok` is not understandable outside the Russian language.
 
-Содержание решения.
+Contents of the decision.
 
-1. Имена. Репозиторий `Lenivvenil/mach`. Плагин `mach`, marketplace `mach`, идентификатор `mach@mach`, команды `/mach:feature` и так далее. Расшифровка в README: «MACH — Managed AI-Assisted Change». В README одна строка о том, что проект не связан с MACH Alliance (Microservices, API-first, Cloud-native, Headless).
-2. Файлы в развёрнутом проекте. `.claude/claude-mini.json` становится `.claude/mach.json`. Каталог состояния и журнал намерений `claude-mini/` становятся `mach/`, каталог прогона `.claude-mini-run` становится `.mach-run`. Записи `enabledPlugins["claude-mini@claude-mini"]` и `extraKnownMarketplaces["claude-mini"]` заменяются на `mach@mach` и `mach`.
-3. Переменные окружения `CLAUDE_MINI_*` становятся `MACH_*`. Элемент Связки ключей для тестов `claude-mini-test-oauth` становится `mach-test-oauth`.
-4. Миграция. `setup/harness apply` находит старые записи из п. 2 и переносит их на новые в той же транзакции, что и остальные пункты, с записью в журнал намерений. `uninstall` убирает и старые, и новые записи, которые ставил харнесс. Плагин читает только новые имена. Если в проекте лежит старый конфиг, а нового нет, хук коммитов отказывает с текстом: запустите `setup/harness apply`. Постоянного чтения старых имён нет: развёрнутых проектов два, и запасной путь в коде остался бы навсегда.
-5. Порядок на GitHub. Старый `Lenivvenil/mach` переименовывается в `mach-framework-2026` и архивируется. `mach-1` архивируется. Затем `Lenivvenil/claude-mini` переименовывается в `Lenivvenil/mach`. GitHub перенаправляет старые адреса, поэтому постоянные ссылки на коммиты в `docs/history/` и ADR продолжают работать.
-6. Что не меняется. Принятые ADR не правятся (правило 4 AGENTS.md), старое имя в них и в `docs/history/` остаётся как запись прошлого. Тексты методологии из старых репозиториев в этот репозиторий не переносятся.
-7. Локальные копии. Каталог `~/projects/claude-mini` на машинах владельца переименовывается в `~/projects/mach`, а remote перенастраивается на новый адрес. Шаги описаны в DEPLOY.md.
+1. Names. The repository `Lenivvenil/mach`. The plugin `mach`, the marketplace `mach`, the identifier `mach@mach`, the commands `/mach:feature` and so on. The expansion in the README: "MACH — Managed AI-Assisted Change". The README has one line saying that the project is not related to the MACH Alliance (Microservices, API-first, Cloud-native, Headless).
+2. Files in a deployed project. `.claude/claude-mini.json` becomes `.claude/mach.json`. The state directory and the intent journal `claude-mini/` become `mach/`, the run directory `.claude-mini-run` becomes `.mach-run`. The entries `enabledPlugins["claude-mini@claude-mini"]` and `extraKnownMarketplaces["claude-mini"]` are replaced with `mach@mach` and `mach`.
+3. The environment variables `CLAUDE_MINI_*` become `MACH_*`. The Keychain item for tests `claude-mini-test-oauth` becomes `mach-test-oauth`.
+4. Migration. `setup/harness apply` finds the old entries from item 2 and moves them to the new ones in the same transaction as the other items, with a record in the intent journal. `uninstall` removes both the old and the new entries that the harness put in place. The plugin reads only the new names. If the project has the old config and no new one, the commit hook refuses with the text: run `setup/harness apply`. There is no permanent reading of the old names: there are two deployed projects, and the fallback path would stay in the code forever.
+5. The order on GitHub. The old `Lenivvenil/mach` is renamed to `mach-framework-2026` and archived. `mach-1` is archived. Then `Lenivvenil/claude-mini` is renamed to `Lenivvenil/mach`. GitHub redirects the old addresses, so permanent links to commits in `docs/history/` and the ADRs keep working.
+6. What does not change. Accepted ADRs are not edited (rule 4 of AGENTS.md), the old name in them and in `docs/history/` stays as a record of the past. The methodology texts from the old repositories are not moved into this repository.
+7. Local copies. The `~/projects/claude-mini` directory on the owner's machines is renamed to `~/projects/mach`, and the remote is reconfigured to the new address. The steps are described in DEPLOY.md.
 
 ### Positive Consequences
 
-* Закрепление версии Claude Code в CI снова можно поднимать.
-* Одно имя во всех местах, где его видит пользователь.
-* Перенос развёрнутого проекта делается той же командой, что и развёртывание.
+* The Claude Code version pin in CI can be raised again.
+* One name in all the places where the user sees it.
+* Moving a deployed project is done with the same command as deployment.
 
 ### Negative Consequences
 
-* Около 190 упоминаний старого имени вне `docs/history/` и `docs/decisions/` меняются одним PR, и его ревью тяжелее обычного.
-* Пользователь, который не запустит `apply` после обновления, получит отказ хука коммитов до запуска.
-* Поиск «MACH framework» в первую очередь выдаёт MACH Alliance. Строка в README снимает путаницу только у тех, кто дошёл до README.
-* Память Claude Code привязана к пути проекта. После переименования каталога заметки из `~/.claude/projects/-Users-venil-projects-claude-mini/` нужно перенести вручную.
+* About 190 mentions of the old name outside `docs/history/` and `docs/decisions/` change in one PR, and its review is heavier than usual.
+* A user who does not run `apply` after the update will get a refusal from the commit hook until they run it.
+* A search for "MACH framework" returns the MACH Alliance first. The line in the README removes the confusion only for those who got as far as the README.
+* Claude Code memory is tied to the project path. After the directory is renamed, the notes from `~/.claude/projects/-Users-venil-projects-claude-mini/` have to be moved by hand.
 
 ## Pros and Cons of the Options
 
 ### Option A
 
-* Good, because одно имя везде.
-* Good, because миграция идёт через существующий механизм транзакций `setup/harness`.
-* Bad, because большой PR и разовый шаг для каждого развёрнутого проекта.
+* Good, because there is one name everywhere.
+* Good, because the migration goes through the existing transaction mechanism of `setup/harness`.
+* Bad, because of the large PR and a one-off step for every deployed project.
 
 ### Option B
 
-* Good, because маленький PR, развёрнутые проекты почти не трогаются.
-* Bad, because плагин `mach` читает файлы `claude-mini`, и документация обречена объяснять два имени.
+* Good, because the PR is small, deployed projects are hardly touched.
+* Bad, because the `mach` plugin reads `claude-mini` files, and the documentation is doomed to explain two names.
 
 ### Option C
 
-* Good, because новое слово можно выбрать заведомо свободным.
-* Bad, because теряется готовый смысл MACH, а проверенные свободные слова либо заняты по смыслу, либо непонятны вне русского языка.
+* Good, because a new word can be chosen that is certain to be free.
+* Bad, because the ready meaning of MACH is lost, and the free words that were checked are either taken in meaning or not understandable outside the Russian language.
 
 ## Confirmation
 
-* `claude plugin validate plugin --strict` проходит на текущей версии Claude Code, закрепление в `.github/workflows/ci.yml` поднято до неё.
-* `git grep claude-mini -- . ':!docs/history' ':!docs/decisions'` находит только код миграции из п. 4 и его тесты.
-* `tests/setup/run.sh` проверяет перенос проекта со старыми записями и `uninstall` после переноса.
-* Приёмка режима B на Mac mini проходит после переименования. likec4 работает с `mach@mach`.
+* `claude plugin validate plugin --strict` passes on the current version of Claude Code, and the pin in `.github/workflows/ci.yml` is raised to it.
+* `git grep claude-mini -- . ':!docs/history' ':!docs/decisions'` finds only the migration code from item 4 and its tests.
+* `tests/setup/run.sh` checks the migration of a project with the old entries and `uninstall` after the migration.
+* The mode B acceptance on the Mac mini passes after the rename. likec4 works with `mach@mach`.

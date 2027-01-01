@@ -8,120 +8,120 @@
 
 ## Context and Problem Statement
 
-Установщик v1 действует за границей проекта. Он дописывает переменные моделей в `~/.zshrc` (`bootstrap/universal-setup.sh:758–779`), патчит хуки в `~/.claude/settings.json` (`:487` и далее), кладёт симлинки в `~/bin` (`:813`), копирует агентов и скиллы в `~/.claude/` (`:409–432`). Stop-хук пишет `STATE.md` и `session-log/` в текущий каталог любой сессии (`bootstrap/hooks/stop-hook.sh:91,105`). Это нарушает `docs/principles.md §5`, и конвейер разработки попадает в сессии, где владелец делает анализ, а не разработку. Владелец поставил требования 2026-09-26: сохранить идеи v1, сделать харнесс локальным для проектов разработки, развёртывать его двумя частями (машина, затем харнесс), и голый Claude по просьбе «разверни мой харнесс для этого проекта» должен справиться сам, не задев соседние проекты.
+The v1 installer acts beyond the project boundary. It appends model variables to `~/.zshrc` (`bootstrap/universal-setup.sh:758–779`), patches hooks in `~/.claude/settings.json` (`:487` and below), puts symlinks in `~/bin` (`:813`), copies agents and skills to `~/.claude/` (`:409–432`). The Stop hook writes `STATE.md` and `session-log/` into the current directory of any session (`bootstrap/hooks/stop-hook.sh:91,105`). This violates `docs/principles.md §5`, and the development pipeline gets into sessions where the owner does analysis, not development. The owner set the requirements on 2026-09-26: keep the ideas of v1, make the harness local to development projects, deploy it in two parts (the machine, then the harness), and a bare Claude asked to "deploy my harness for this project" must manage on its own without touching neighbouring projects.
 
 ## Decision Drivers
 
-* Граница по построению. Сессия в проекте, где харнесс не включён, не видит ни одного его агента, скилла или хука. Проверяется наблюдением, а не только хешами.
-* Самостоятельное развёртывание. Агент без контекста находит точку входа в репозитории и доводит развёртывание до проверенного результата.
-* Минимальная дельта. Сначала оценка готовности хоста по чеклисту, затем применяется только недостающее и только в указанном проекте.
-* Обратимость развёртывания. Каждое изменение записано в манифест, откат возвращает исходные байты, частично применённый файл невозможен.
-* Без хардкода. Версии, ветки, правила коммитов, критики, пороги и идентификаторы досок читаются из конфига с валидацией.
-* Сохранение v1. Каждый компонент v1 переносится с проверкой, что его возможность работает на новом месте. Удаление только по описи.
+* A boundary by construction. A session in a project where the harness is not enabled sees none of its agents, skills or hooks. This is checked by observation, not only by hashes.
+* Self-service deployment. An agent without context finds the entry point in the repository and carries the deployment through to a verified result.
+* Minimal delta. First the readiness of the host is assessed against a checklist, then only what is missing is applied, and only in the given project.
+* Reversible deployment. Every change is recorded in a manifest, rollback restores the original bytes, a partially applied file is impossible.
+* No hardcoding. Versions, branches, commit rules, critics, thresholds and board identifiers are read from a validated config.
+* Preserving v1. Every v1 component is moved with a check that its capability works in the new place. Removal only by the ledger.
 
 ## Considered Options
 
-* **Option A.** Плагин Claude Code, включаемый только на уровне проекта (`--scope local` или `project`), плюс команда `setup/harness` с двумя слоями и конфиг проекта.
-* **Option B.** Оставить `universal-setup.sh`, но раскладывать все артефакты в каталог проекта через `--target` для агентов, скиллов и хуков.
-* **Option C.** Плагин на уровне user с защитой во время выполнения. Хуки и скиллы сами проверяют маркер проекта и молчат вне его (подход #303/#305).
+* **Option A.** A Claude Code plugin enabled only at the project level (`--scope local` or `project`), plus a `setup/harness` command with two layers and a project config.
+* **Option B.** Keep `universal-setup.sh`, but place all artifacts into the project directory through `--target` for agents, skills and hooks.
+* **Option C.** A plugin at the user level with a runtime guard. Hooks and skills check for a project marker themselves and stay silent outside it (the approach of #303/#305).
 
 ## Decision Outcome
 
-Chosen option: **Option A**, because только он даёт границу по построению (драйвер 1) штатным механизмом Claude Code, а не дисциплиной. Опция B копирует артефакты в каждый проект, и копии расходятся с источником. ADR-0018 для команд вводил файл `pipeline-version` в проекте и константу в `feature.md`, но и сам признавал, что продвижение источника этим не ловится. Опция B распространила бы эту проблему на агентов, скиллы и хуки и оставила бы установщик вторым источником истины. Опция C держит границу на проверке внутри каждого компонента, и новый компонент без проверки снова течёт наружу. Решение опирается на `docs/principles.md §5` (граница — факт установки) и §9 (каждый шаг оставляет артефакт на диске). §8 определяет глубину проверок, п. 8 контракта.
+Chosen option: **Option A**, because only it gives a boundary by construction (driver 1) through a native mechanism of Claude Code, not through discipline. Option B copies artifacts into every project, and the copies diverge from the source. For commands, ADR-0018 introduced a `pipeline-version` file in the project and a constant in `feature.md`, but it admitted itself that this does not catch the source moving ahead. Option B would extend this problem to agents, skills and hooks and would leave the installer as a second source of truth. Option C keeps the boundary through a check inside every component, and a new component without the check leaks out again. The decision rests on `docs/principles.md §5` (the boundary is the fact of installation) and §9 (every step leaves an artifact on disk). §8 determines the depth of checks, item 8 of the contract.
 
-Контракт:
+The contract:
 
-1. **Доставка.** Ядро живёт в `plugin/`, каталог-маркетплейс в `.claude-plugin/marketplace.json`. Включение только `--scope local` или `--scope project`. Инструменты и документация не предлагают установку без явной области.
-2. **Два слоя развёртывания.** `setup/harness assess | apply | verify | uninstall --project DIR [--layer machine|project]`.
-   * `assess` только читает. Печатает чеклист со статусами `ready | missing | wrong-version | not-applicable | needs-manual` и минимальную дельту.
-   * `apply` выполняет только дельту. Каждый пункт атомарен: запись о намерении, проверка кандидата синтаксисом и поведением, копия оригинала, подмена, запись о завершении. Сбой возвращает пункт в исходное состояние.
-   * Установка отсутствующей системной программы выполняется только для пунктов, явно названных в `--allow-system`.
-   * Шаги с графическим интерфейсом и секретами остаются ручными (`needs-manual`). Это сохраняет довод ADR-0008.
-   * После каждой команды печатается отчёт «Сломано / Не сделано / Работает», каждый пункт перепроверен в момент отчёта.
-3. **Разрешённый след развёртывания вне проекта.** Перечень закрытый:
-   * записи и кеш самого Claude Code в `~/.claude/plugins/`, сверяются по отдельным записям;
-   * собственные каталоги CodeBurn `~/.cache/codeburn` и `~/.config/codeburn`, если CodeBurn включён;
-   * системные программы, названные в `--allow-system`.
+1. **Delivery.** The core lives in `plugin/`, the marketplace catalog in `.claude-plugin/marketplace.json`. Enabling only with `--scope local` or `--scope project`. Tools and documentation do not offer installation without an explicit scope.
+2. **Two deployment layers.** `setup/harness assess | apply | verify | uninstall --project DIR [--layer machine|project]`.
+   * `assess` only reads. It prints a checklist with statuses `ready | missing | wrong-version | not-applicable | needs-manual` and the minimal delta.
+   * `apply` executes only the delta. Every item is atomic: a record of intent, a check of the candidate by syntax and by behaviour, a copy of the original, the swap, a record of completion. A failure returns the item to its original state.
+   * A missing system program is installed only for items explicitly named in `--allow-system`.
+   * Steps with a graphical interface and with secrets stay manual (`needs-manual`). This preserves the argument of ADR-0008.
+   * After every command a "Broken / Not done / Works" report is printed, with every item rechecked at the moment of the report.
+3. **Allowed deployment footprint outside the project.** The list is closed:
+   * the records and cache of Claude Code itself in `~/.claude/plugins/`, compared per entry;
+   * CodeBurn's own directories `~/.cache/codeburn` and `~/.config/codeburn`, if CodeBurn is enabled;
+   * system programs named in `--allow-system`.
 
-   Любая другая запись развёртывания вне проекта — нарушение, тест падает. Рабочее состояние самих сессий Claude Code (транскрипты, снимки оболочки и подобное) записью развёртывания не считается. Тест держит его в изолированном каталоге конфигурации или перечисляет эти пути явно и исключает их из сравнения.
-4. **Конфиг.** Значения по умолчанию в `plugin/config/defaults.json`, переопределение в `<project>/.claude/claude-mini.json`. Валидация отвергает неизвестные ключи.
-5. **Внешние сервисы необязательны.** Без Codex, Jev, CodeBurn или сети харнесс работает в урезанном режиме с явным сообщением и не ломает проект.
-6. **Jev только советует.** Он не решает о коммите, merge, закрытии задач, разрушительных действиях и отмене обязательных проверок.
-7. **Непрерывность.** Автоматический Stop-хук заменяется явным скиллом передачи работы, который пишет только внутри проекта. Скиллы стадий (`feature`, `implement`) вызывают его в конце стадии. Порядок «сначала журнал, потом снимок» и предупреждение о незаполненных полях снимка (ADR-0024, подрешение 9) переходят в этот скилл.
-8. **Глубина проверок соразмерна (§8).** Полный набор (атомарность, откат, приёмка голым Claude) — для хука коммитов и для `setup/harness`. Для вспомогательных скриптов скиллов — подмножество: синтаксис, свои тесты, запрет записи вне проекта.
-9. **Git-хук в проекте (ADR-0011)** становится необязательным пунктом слоя проекта. По умолчанию он выключен. Коммиты из Claude проверяет хук плагина. Хук в `.git/hooks` остаётся способом проверять коммиты человека и ставится только в указанный проект.
+   Any other deployment write outside the project is a violation, and the test fails. The working state of the Claude Code sessions themselves (transcripts, shell snapshots and the like) does not count as a deployment write. The test keeps it in an isolated config directory or lists these paths explicitly and excludes them from the comparison.
+4. **Config.** Defaults in `plugin/config/defaults.json`, overrides in `<project>/.claude/claude-mini.json`. Validation rejects unknown keys.
+5. **External services are optional.** Without Codex, Jev, CodeBurn or the network, the harness works in a reduced mode with an explicit message and does not break the project.
+6. **Jev only advises.** It does not decide on a commit, a merge, closing tasks, destructive actions or cancelling mandatory checks.
+7. **Continuity.** The automatic Stop hook is replaced by an explicit handoff skill that writes only inside the project. Stage skills (`feature`, `implement`) call it at the end of the stage. The order "journal first, then the snapshot" and the warning about unfilled snapshot fields (ADR-0024, sub-decision 9) move into this skill.
+8. **The depth of checks is proportionate (§8).** The full set (atomicity, rollback, acceptance by a bare Claude) is for the commit hook and for `setup/harness`. For auxiliary scripts of skills it is a subset: syntax, their own tests, a ban on writing outside the project.
+9. **The git hook in the project (ADR-0011)** becomes an optional item of the project layer. It is off by default. Commits from Claude are checked by the plugin hook. A hook in `.git/hooks` remains a way to check a human's commits and is installed only into the given project.
 
 ### Positive Consequences
 
-* Аналитические сессии и чужие проекты не видят харнесса. Это проверяется тестом, а не обещанием.
-* Развёртывание повторяемо и обратимо. Повторный `apply` ничего не меняет, `uninstall` возвращает исходные хеши.
-* Идеи v1 сохраняются вместе с историей git.
+* Analytical sessions and other people's projects do not see the harness. This is checked by a test, not by a promise.
+* Deployment is repeatable and reversible. A repeated `apply` changes nothing, `uninstall` restores the original hashes.
+* The ideas of v1 are preserved together with the git history.
 
 ### Negative Consequences
 
-* Нулевого следа вне проекта нет. Реестр и кеш плагинов Claude Code лежат в `~/.claude/plugins/`, это штатное поведение, и его приходится сверять по записям.
-* Харнесс становится зависим от механизма плагинов Claude Code. По §7 это расходник вендора. Агенты и скиллы остаются markdown с frontmatter и читаются без Claude Code, но их доставка и включение завязаны на этот механизм.
-* Передача работы теперь зависит от вызова скилла. Если стадия оборвалась до конца, снимка нет. Автоматический Stop-хук писал его всегда, и это ослабляет §9.
-* Пока на машине стоит v1, `universal-setup.sh:409–432` копирует агентов и скилл из `plugin/` в `~/.claude/`. На время сосуществования граница по построению на такой машине не выполняется.
-* Появляется новый код: `setup/harness`, манифест, валидатор конфига, приёмочный тест. Его надо сопровождать.
-* Приёмочный тест с голым Claude стоит лимитов подписки и идёт только локально. В CI без ключа API он не запускается.
-* Перенос долгий, около десяти фаз. Пока он идёт, v1 и v2 живут рядом, а проект `~/Projects/likec4` уже включает плагин из этого репозитория на уровне local.
+* There is no zero footprint outside the project. The registry and the cache of Claude Code plugins live in `~/.claude/plugins/`. This is native behaviour, and it has to be compared entry by entry.
+* The harness becomes dependent on the Claude Code plugin mechanism. By §7 this is a vendor consumable. Agents and skills stay markdown with frontmatter and are readable without Claude Code, but their delivery and enabling are tied to this mechanism.
+* Handoff now depends on a skill being called. If a stage breaks off before its end, there is no snapshot. The automatic Stop hook always wrote it, and this weakens §9.
+* While v1 is on the machine, `universal-setup.sh:409–432` copies agents and a skill from `plugin/` into `~/.claude/`. During the coexistence, the boundary by construction does not hold on such a machine.
+* New code appears: `setup/harness`, the manifest, the config validator, the acceptance test. It has to be maintained.
+* The acceptance test with a bare Claude costs subscription limits and runs only locally. It does not run in CI without an API key.
+* The migration is long, about ten phases. While it is under way, v1 and v2 live side by side, and the project `~/Projects/likec4` already enables the plugin from this repository at the local level.
 
 ## Pros and Cons of the Options
 
 ### Option A
 
-* Good, because граница обеспечена штатным механизмом включения плагина.
-* Good, because один источник истины (`plugin/`), версия в `plugin.json`.
-* Bad, because штатный реестр плагинов всё равно пишет в `~/.claude/plugins/`.
-* Bad, because нужен собственный слой `setup/harness` для машины и заготовки проекта.
-* Bad, because доставка завязана на механизм плагинов одного вендора.
+* Good, because the boundary is provided by the native mechanism of enabling a plugin.
+* Good, because there is one source of truth (`plugin/`), with the version in `plugin.json`.
+* Bad, because the native plugin registry still writes to `~/.claude/plugins/`.
+* Bad, because it needs its own `setup/harness` layer for the machine and the project scaffold.
+* Bad, because delivery is tied to the plugin mechanism of one vendor.
 
 ### Option B
 
-* Good, because не зависит от механизма плагинов Claude Code.
-* Bad, because копии в каждом проекте расходятся с источником, и ADR-0018 этого не решил даже для команд.
-* Bad, because установщик остаётся вторым источником истины и снова обрастает глобальными шагами.
+* Good, because it does not depend on the Claude Code plugin mechanism.
+* Bad, because copies in every project diverge from the source, and ADR-0018 did not solve this even for commands.
+* Bad, because the installer remains a second source of truth and grows global steps again.
 
 ### Option C
 
-* Good, because одна установка на машину.
-* Bad, because граница держится на проверке внутри каждого компонента. Пропуск проверки в новом компоненте — утечка во все сессии.
-* Bad, because хуки на уровне user выполняются в каждой сессии, в том числе аналитической.
+* Good, because there is one installation per machine.
+* Bad, because the boundary rests on a check inside every component. A missed check in a new component is a leak into all sessions.
+* Bad, because user-level hooks run in every session, including an analytical one.
 
 ## Confirmation
 
-* `tests/plugin-scope/no-plugin-no-writes.sh`. Сессия `claude -p` в проекте, где плагин не включён. Проверяется, что `claude-mini` нет в списке загруженных плагинов, его скиллов и агентов нет, а плохой коммит не отклоняется, потому что хук не срабатывает. Хеши дерева проекта до и после совпадают. Тест идёт в изолированном `$HOME`: на машине с установленным v1 глобальный хук ADR-0004 отклонит коммит, и тест честно упадёт.
-* `tests/acceptance/deploy-bare.sh`. Голый `claude -p` получает фразу «deploy my harness for this project». Проверяется, что плагин загружен, хук отклоняет плохой коммит и пропускает хороший, соседний проект не видит плагина. Весь `$HOME` сверяется с закрытым перечнем п. 3 контракта, а после `uninstall` всё возвращается к исходному. Прогон на реальной машине после фазы развёртывания и после удаления v1.
-* Тесты `setup/harness`: пустая дельта на готовом хосте, повторный `apply` без изменений, отказ системной установки без согласия, сбой посреди пункта без изменения цели, откат до исходных хешей.
-* Валидатор конфига отвергает файл с неизвестным ключом.
-* Урезанный режим: без `codex`, без ключа Jev и без сети `apply` завершается успешно, а отчёт называет урезанные возможности.
-* Jev только советует: при любом ответе Jev обязательные проверки выполняются. Тест подменяет ответ Jev и проверяет, что шлюз не пропущен.
-* После удаления v1 поиск `universal-setup` по поверхностям развёртывания (README, DEPLOY.md, `plugin/`, `setup/`) пуст.
+* `tests/plugin-scope/no-plugin-no-writes.sh`. A `claude -p` session in a project where the plugin is not enabled. It checks that `claude-mini` is not in the list of loaded plugins, that its skills and agents are absent, and that a bad commit is not rejected because the hook does not fire. The hashes of the project tree before and after match. The test runs in an isolated `$HOME`: on a machine with v1 installed, the global hook of ADR-0004 will reject the commit, and the test will honestly fail.
+* `tests/acceptance/deploy-bare.sh`. A bare `claude -p` gets the phrase "deploy my harness for this project". It checks that the plugin is loaded, the hook rejects a bad commit and lets a good one through, and the neighbouring project does not see the plugin. The whole `$HOME` is compared with the closed list of contract item 3, and after `uninstall` everything returns to the original. It is run on a real machine after the deployment phase and after the removal of v1.
+* `setup/harness` tests: an empty delta on a ready host, a repeated `apply` with no changes, refusal of a system installation without consent, a failure in the middle of an item without changing the target, rollback to the original hashes.
+* The config validator rejects a file with an unknown key.
+* Reduced mode: without `codex`, without a Jev key and without the network, `apply` finishes successfully, and the report names the reduced capabilities.
+* Jev only advises: whatever Jev answers, mandatory checks are run. The test substitutes Jev's answer and checks that the gate is not skipped.
+* After the removal of v1, a search for `universal-setup` over the deployment surfaces (README, DEPLOY.md, `plugin/`, `setup/`) is empty.
 
 ## Reversibility
 
-Развёртывание обратимо командой `uninstall`. Само решение обратимо через историю git: перед удалением v1 последний коммит с `bootstrap/` помечается в описании PR удаления. Возврат к v1 — `git revert` этого PR и повторная установка v1. Цена возврата — возвращается глобальный след v1, ради устранения которого принято это решение.
+The deployment is reversible with the `uninstall` command. The decision itself is reversible through the git history: before v1 is removed, the last commit with `bootstrap/` is marked in the description of the removal PR. Returning to v1 is a `git revert` of that PR and a reinstallation of v1. The price of returning is that the global footprint of v1 comes back, and eliminating it is the reason this decision was made.
 
 ## Re-visit Trigger
 
-* Claude Code даёт хранить реестр плагинов внутри проекта. Тогда пересмотреть п. 3 контракта.
-* Приёмочный тест с голым Claude дважды подряд падает на поддерживаемом хосте по причине вне харнесса.
-* Нужен второй тип хоста (Linux). Тогда проверить, что чеклист машины покрывает его без форка `setup/`.
-* Передача работы через явный скилл теряет снимок в реальной работе дважды за месяц. Тогда вернуть автоматический триггер в пределах проекта.
+* Claude Code allows storing the plugin registry inside the project. Then revisit item 3 of the contract.
+* The acceptance test with a bare Claude fails twice in a row on a supported host for a reason outside the harness.
+* A second host type (Linux) is needed. Then check that the machine checklist covers it without forking `setup/`.
+* Handoff through an explicit skill loses the snapshot in real work twice in a month. Then bring back the automatic trigger within the project.
 
 ## Links
 
-* Supersedes [0004](0004-governance-via-prehook.md): хук по абсолютному пути в `~/.claude/settings.json` заменяется хуком плагина `hooks/hooks.json` с `${CLAUDE_PLUGIN_ROOT}`.
-* Supersedes [0008](0008-hardware-universal-split.md): разделение слоёв сохраняется, но ручное руководство с флагом `platform.done` заменяется чеклистом `assess` и минимальным `apply`. ADR-0008 отверг гибрид скрипта и ручных шагов, потому что тот добавляет сложности без полной автоматизации. Цель здесь другая: не полная автоматизация, а оценка готовности и минимальная дельта. Шаги с интерфейсом и секретами остаются ручными и называются в чеклисте явно.
-* Supersedes [0010](0010-installer-drift-behavior.md) и [0019](0019-installer-post-run-verification.md): поведение установщика при дрейфе и проверка его побочных эффектов уходят вместе с установщиком. Их цель — видеть расхождение и проверять результат — переходит в `assess` (`wrong-version`, изменённый файл) и `verify`.
-* Supersedes [0018](0018-per-project-command-installation.md): копирование команд в проекты заменяется скиллами плагина с пространством имён.
-* Supersedes [0022](0022-pbt-integration-via-installer-template.md): шаблон PBT доставляется скиллом заготовки проекта по выбору, а не через `--target`.
-* Amends [0011](0011-git-level-governance-phase2.md): git-хук в проекте становится необязательным пунктом слоя проекта, п. 9 контракта.
-* Amends [0024](0024-session-continuity-bc-and-state-schema.md): механизм передачи — явный скилл вместо Stop-хука, п. 7 контракта. Подтверждения 6 и 7 ADR-0024 выполняются скиллом заготовки проекта и скиллом передачи.
-* Related: [0029](0029-nine-principle-hardened-revision.md) (принципы).
-* Правки текста `docs/principles.md` в фазе удаления v1:
-  * §5: «куда его installer физически положил артефакты» заменяется на «где плагин включён на уровне проекта». Системные механизмы вне закрытого перечня п. 3 по-прежнему вне границы.
-  * §6: механизм — скиллы плагина с пространством имён, а не копирование в `.claude/commands/` через `--target`.
-  * §7: плагин Claude Code признаётся расходником вендора. Агенты и скиллы хранятся как markdown с frontmatter и читаются без него.
+* Supersedes [0004](0004-governance-via-prehook.md): the hook with an absolute path in `~/.claude/settings.json` is replaced by the plugin hook `hooks/hooks.json` with `${CLAUDE_PLUGIN_ROOT}`.
+* Supersedes [0008](0008-hardware-universal-split.md): the split into layers is preserved, but the manual guide with the `platform.done` flag is replaced by the `assess` checklist and a minimal `apply`. ADR-0008 rejected a hybrid of a script and manual steps because it adds complexity without full automation. The goal here is different: not full automation, but a readiness assessment and a minimal delta. Steps with an interface and with secrets stay manual and are named explicitly in the checklist.
+* Supersedes [0010](0010-installer-drift-behavior.md) and [0019](0019-installer-post-run-verification.md): the installer's behaviour on drift and the verification of its side effects go away together with the installer. Their goal, to see divergence and to verify the result, moves into `assess` (`wrong-version`, a changed file) and `verify`.
+* Supersedes [0018](0018-per-project-command-installation.md): copying commands into projects is replaced by namespaced plugin skills.
+* Supersedes [0022](0022-pbt-integration-via-installer-template.md): the PBT template is delivered by the project scaffold skill by choice, not through `--target`.
+* Amends [0011](0011-git-level-governance-phase2.md): the git hook in the project becomes an optional item of the project layer, item 9 of the contract.
+* Amends [0024](0024-session-continuity-bc-and-state-schema.md): the handoff mechanism is an explicit skill instead of the Stop hook, item 7 of the contract. Confirmations 6 and 7 of ADR-0024 are fulfilled by the project scaffold skill and the handoff skill.
+* Related: [0029](0029-nine-principle-hardened-revision.md) (principles).
+* Edits to the text of `docs/principles.md` in the v1 removal phase:
+  * §5: "where its installer physically put the artifacts" is replaced with "where the plugin is enabled at the project level". System mechanisms outside the closed list of item 3 are still beyond the boundary.
+  * §6: the mechanism is namespaced plugin skills, not copying into `.claude/commands/` through `--target`.
+  * §7: the Claude Code plugin is recognized as a vendor consumable. Agents and skills are stored as markdown with frontmatter and are readable without it.
 * Issues: #303, #305, #308.

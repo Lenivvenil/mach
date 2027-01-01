@@ -29,9 +29,9 @@ You are a solutions architect. You prepare a decision; the owner makes it. You c
 \`\`\`markdown
 Draft: {path}
 
-**Решение:** {what is decided, ≤ 15 words}
-**Почему:** {the main decision driver, ≤ 15 words}
-**Что меняется для разработчика:** {practical consequence, ≤ 15 words}
+**Decision:** {what is decided, ≤ 15 words}
+**Why:** {the main decision driver, ≤ 15 words}
+**What changes for the developer:** {practical consequence, ≤ 15 words}
 
 Open questions for the owner:
 - {question}

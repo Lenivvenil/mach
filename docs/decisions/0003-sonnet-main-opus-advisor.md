@@ -7,55 +7,55 @@
 
 ## Context and Problem Statement
 
-Claude Max план имеет weekly Opus cap. При main-loop на Opus 4.7 типичная session в 200k контекста съедает cap за несколько задач, оставляя дни без Opus. Нужен режим, в котором глубокое мышление Opus применяется только там, где оно нужно, а остальное работает на Sonnet.
+The Claude Max plan has a weekly Opus cap. With the main loop on Opus 4.7, a typical session with 200k of context eats the cap in a few tasks and leaves days without Opus. We need a mode in which Opus deep thinking is applied only where it is needed and everything else runs on Sonnet.
 
 ## Decision Drivers
 
-* Weekly Opus cap — дефицитный ресурс; цена промаха высока (день без Opus при важной архитектурной работе).
-* Sonnet 4.6 snappier на десятках tool calls per task — для mechanical работы быстрее per-call.
-* Opus 4.7 «effort-calibrated» — на low effort может под-думать; при явном advisor-вызове включается на полную.
-* Advisor pattern (April 9 2026) — server-side sub-inference на той же сессии, без lossy brief.
+* The weekly Opus cap is a scarce resource; the cost of a miss is high (a day without Opus during important architecture work).
+* Sonnet 4.6 is snappier on dozens of tool calls per task — for mechanical work it is faster per call.
+* Opus 4.7 is "effort-calibrated" — at low effort it may under-think; on an explicit advisor call it engages fully.
+* Advisor pattern (April 9 2026) — server-side sub-inference in the same session, without a lossy brief.
 
 ## Considered Options
 
-* **Option A: Main loop на Opus 4.7.** Максимальное качество, минимум инструментария.
-* **Option B: Main loop на Sonnet 4.6, Opus 4.7 вызывается через `/advisor` на hard steps.**
-* **Option C: Main loop на Haiku 4.5 + Opus advisor.** BrowseComp SWE-bench на Haiku+advisor: 19.7 → 41.2. Максимальная экономия.
-* **Option D: Context-aware: начинать с Sonnet, переключаться на Opus при срабатывании эвристики сложности.**
+* **Option A: Main loop on Opus 4.7.** Maximum quality, minimum tooling.
+* **Option B: Main loop on Sonnet 4.6, Opus 4.7 is called through `/advisor` on hard steps.**
+* **Option C: Main loop on Haiku 4.5 + Opus advisor.** BrowseComp SWE-bench on Haiku+advisor: 19.7 → 41.2. Maximum savings.
+* **Option D: Context-aware: start with Sonnet, switch to Opus when a complexity heuristic fires.**
 
 ## Decision Outcome
 
-Chosen option: **Option B**. Main Sonnet + advisor Opus — это 10-50× снижение Opus-расхода per-session при сохранении качества на hard steps. Haiku+advisor (C) даёт бóльшую экономию, но Haiku слабее на multi-file navigation, что критично при работе через MCP (Serena, GitHub). Опция D (dynamic switching) не поддерживается нативно Claude Code; попытка её имитировать через subshells ломает session state.
+Chosen option: **Option B**. Main Sonnet + advisor Opus is a 10-50× reduction in Opus consumption per session while keeping quality on hard steps. Haiku+advisor (C) saves more, but Haiku is weaker at multi-file navigation, which is critical when working through MCP (Serena, GitHub). Option D (dynamic switching) is not natively supported by Claude Code; trying to imitate it through subshells breaks session state.
 
 ### Positive Consequences
 
-* Opus weekly cap хватает на ~10× больше задач.
-* Sonnet быстрее на tool-heavy-работе (десятки read'ов, греп'ов).
-* Advisor вызывается детерминированно дважды на нетривиальную задачу (перед работой и перед declared done) — защита от under-thinking.
+* The Opus weekly cap lasts for ~10× more tasks.
+* Sonnet is faster on tool-heavy work (dozens of reads and greps).
+* The advisor is called deterministically twice per non-trivial task (before the work and before declared done) — protection against under-thinking.
 
 ### Negative Consequences
 
-* Есть риск что advisor Opus-токены биллятся на тот же weekly cap (не публично подтверждено Anthropic). Нужна эмпирическая верификация за первые 48 часов работы.
-* На простейших задачах advisor — overhead; нужно правило «не звать на тривиальное».
-* Sonnet 4.6 может принять решение, которое Opus 4.7 не принял бы — граница между «тривиальной» и «нужен advisor» задачей размытая.
+* There is a risk that advisor Opus tokens are billed against the same weekly cap (not publicly confirmed by Anthropic). Empirical verification is needed in the first 48 hours of work.
+* On the simplest tasks the advisor is overhead; a "do not call it for trivial work" rule is needed.
+* Sonnet 4.6 may make a decision that Opus 4.7 would not have made — the boundary between a "trivial" task and one that "needs the advisor" is vague.
 
 ## Confirmation
 
-После 48 часов типичной нагрузки:
+After 48 hours of typical load:
 
-* `/usage` показывает, что Opus weekly bucket потрачен <50% (раньше — >80%).
-* Количество advisor-вызовов в session log — в диапазоне 1-4 per feature, как предписано `CLAUDE.md`.
-* Если advisor Opus-токены биллятся на weekly cap — рассчитать новый бюджет и задокументировать в ADR-update.
+* `/usage` shows that <50% of the Opus weekly bucket is spent (previously >80%).
+* The number of advisor calls in the session log is in the range 1-4 per feature, as prescribed by `CLAUDE.md`.
+* If advisor Opus tokens are billed against the weekly cap — calculate a new budget and document it in an ADR update.
 
 ## Re-visit Trigger
 
-* Anthropic публикует официальное guidance по advisor billing (подтверждает или опровергает счёт на weekly cap).
-* Выход Opus 5 или Sonnet 5 меняет soft/hard capability границу.
-* Выход модели, которая объединяет Sonnet-скорость и Opus-глубину.
-* Введение Claude-Enterprise плана с per-model квотами вместо объединённого cap'а.
+* Anthropic publishes official guidance on advisor billing (confirms or refutes that it counts against the weekly cap).
+* The release of Opus 5 or Sonnet 5 changes the soft/hard capability boundary.
+* The release of a model that combines Sonnet speed and Opus depth.
+* The introduction of a Claude-Enterprise plan with per-model quotas instead of a combined cap.
 
 ## Links
 
-* `0002-pipeline-over-fanout.md` — advisor как замена fan-out'у
+* `0002-pipeline-over-fanout.md` — the advisor as a replacement for fan-out
 * Anthropic advisor launch blog (April 9 2026)
 * SWE-bench Multilingual delta report (+2.7 pp)

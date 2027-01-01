@@ -28,7 +28,7 @@ The `adr-needed` label on issue #41 confirms architectural significance: the dec
 * **No permanent blind spots in the scanned surface.** Every `.sh` under `./bootstrap` must be validated on every build. Mechanisms that shield a file from CI until it is "touched again" convert passing CI into a lie about the debt files. Measurable: `shellcheck bootstrap/**/*.sh` must return exit 0 when run locally against `main` at any time.
 * **Minimal third-party supply-chain surface on CI hot path.** Each additional GitHub Action pinned on the PR path is a point of compromise. The fewer actions in the shellcheck job, the smaller the supply-chain footprint. Measurable: count of distinct third-party actions invoked per PR.
 * **Correctness-grade shellcheck warnings are real bugs, not cosmetics.** SC2088 (`~` not expanded inside quotes), SC2010 (`ls | grep` instead of glob), SC2034 (unused variable) are semantic defects. Leaving them under a suppression marker means shipping known bugs. Measurable: number of `warning`-level findings in `main` — target 0.
-* **Project posture — «no half-measures».** `docs/principles.md` §1 *«Красные флаги вместо трейдоффов»* rules out neutral-tradeoff framings ("both are fine, pick one") when a clear answer exists. Any option that leaves permanent carveouts (inline disables, scope narrowing, severity lowering) is structurally a half-measure and must be justified against this principle, not smuggled past it.
+* **Project posture — «no half-measures».** `docs/principles.md` §1 *"Red flags over trade-offs"* rules out neutral-tradeoff framings ("both are fine, pick one") when a clear answer exists. Any option that leaves permanent carveouts (inline disables, scope narrowing, severity lowering) is structurally a half-measure and must be justified against this principle, not smuggled past it.
 
 ## Considered Options
 
@@ -44,7 +44,7 @@ Chosen option: **C — fix all pre-existing debt and keep the full-repo scan**, 
 
 Driver prioritisation: #2 and #5 exclude A, B, D, and E-alone. #3 breaks ties within the remaining candidates by rejecting A's new `tj-actions/changed-files` dependency. #4 confirms C over any option that retains `warning`-level findings under suppression. The cost of C — ~2–3 hours of upfront repair, atomic landing — is operational, not structural; the options it rejects pay in structure (blind spots, suppressed bugs, added dependencies) for equivalent operational savings.
 
-Principle link: `docs/principles.md` §1 *«Красные флаги вместо трейдоффов»* — this ADR is the place where "it depends" is refused and a direct answer is recorded.
+Principle link: `docs/principles.md` §1 *"Red flags over trade-offs"* — this ADR is the place where "it depends" is refused and a direct answer is recorded.
 
 **Sequencing.** This ADR merges first as `proposed`. The repair PR cites `Implements docs/decisions/0012-shellcheck-ci-scope.md`, lands all fixes in one commit (or squashed PR) so CI transitions red → green atomically, and flips this ADR's status to `accepted` on merge. The repair PR does not modify `.github/workflows/ci.yml` — the action config is already correct; only the source files change. This matches project hard rule #1 (ADR-PR) and #3 (cross-ref in PR).
 
@@ -134,6 +134,6 @@ Decision is reconsidered if **any** of the following falsifiable conditions occu
 
 * Issue: [#41](https://github.com/Lenivvenil/claude-mini/issues/41) — CI design: scope shellcheck to changed files only, not full repo
 * CI file: `.github/workflows/ci.yml` lines 9–16 (shellcheck job, unchanged by this decision)
-* Principle: `docs/principles.md` §1 *«Красные флаги вместо трейдоффов»* — load-bearing for rejection of A/B/D/E as half-measures
+* Principle: `docs/principles.md` §1 *"Red flags over trade-offs"* — load-bearing for rejection of A/B/D/E as half-measures
 * Related ADR: `docs/decisions/0011-git-level-governance-phase2.md` — same pattern of preferring installation/fix-at-source over path-based or configuration-based carveouts
 * Shellcheck rule references: SC2088, SC2295, SC2016, SC2034, SC2059, SC2015, SC2010 — https://www.shellcheck.net/wiki/

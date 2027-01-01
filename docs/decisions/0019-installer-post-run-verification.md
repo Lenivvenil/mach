@@ -29,7 +29,7 @@ core work was silently skipped or failed:
 (Epic #44). A silent partial install in ticket N leaves a corrupted
 environment that ticket N+1 inherits — invisible to the orchestrator, which
 sees only exit 0. The decision is architecturally significant per
-`docs/principles.md#что-значит-архитектурно-значимо` because it modifies the
+`docs/principles.md#what-architecturally-significant-means-the-adr-trigger` because it modifies the
 public exit-code contract of `universal-setup.sh` (codified in ADR-0010) and
 adds a mandatory step to a pipeline command (`/implement` Phase 3) that all
 future feature work depends on.
@@ -40,8 +40,8 @@ did not.
 
 ## Decision Drivers
 
-* **Honesty of exit code (`docs/principles.md` Principle 1 — "красные флаги
-  вместо трейдоффов").** Exit 0 must mean "synchronized," not "I tried."
+* **Honesty of exit code (`docs/principles.md` Principle 1 — "red flags
+  over trade-offs").** Exit 0 must mean "synchronized," not "I tried."
   This is the same principle ADR-0010 enforces; this ADR extends its reach
   to two more reachable code paths and one defensive case.
 * **No new public API unless forced.** ADR-0010 already established
@@ -78,7 +78,7 @@ invocations. Adding one sentence to `/implement` Phase 3 closes the
 sweep-safety hole without API change.
 
 This decision invokes `docs/principles.md` Principle 1 directly: a script that
-exits 0 after a failed `cp` is the canonical "красный флаг" — exit 0 lying
+exits 0 after a failed `cp` is the canonical "red flag" — exit 0 lying
 about state. The fix is structural (verify, then exit), not a trade-off.
 
 Approach B (`--verify` flag) is additive and remains available if the
@@ -140,8 +140,8 @@ what is fundamentally three missing defensive lines.
 * Good, because minimum diff: three specific code gaps get three specific
   defensive lines.
 * Good, because no new public API; reuses `--check` from ADR-0010.
-* Good, because consistent with ADR-0010 philosophy: "Зелёный означает
-  синхронизировано."
+* Good, because consistent with ADR-0010 philosophy: "Green means
+  synchronized."
 * Good, because `/implement` Phase 3 readback closes the sweep-N+1 inherit
   gap with one operative sentence.
 * Bad, because "source missing → DRIFT" is a contract change that affects any
@@ -248,9 +248,9 @@ Re-open this decision when **any one** is true:
   over hidden automation; same principle applied here.
 * `docs/decisions/0018-per-project-command-installation.md` — `--target`
   installation mode, gap #3 above.
-* `docs/principles.md#четыре-директивы` — Principle 1 (красные флаги вместо
-  трейдоффов): exit 0 lying about state is the canonical red flag.
-* `docs/principles.md#что-значит-архитектурно-значимо` — public API contract
+* `docs/principles.md#four-directives` — Principle 1 (red flags over
+  trade-offs): exit 0 lying about state is the canonical red flag.
+* `docs/principles.md#what-architecturally-significant-means-the-adr-trigger` — public API contract
   modification trigger.
 * GitHub issue #81 — original spike framing.
 * `bootstrap/universal-setup.sh` — `copy_file()` (lines 272–306),

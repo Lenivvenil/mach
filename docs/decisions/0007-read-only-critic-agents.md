@@ -7,77 +7,77 @@
 
 ## Context and Problem Statement
 
-Субагенты в Claude Code могут иметь полный `tools: "*"` доступ и писать в репо. Это соблазн: "пусть `adr-author` сам пишет ADR целиком". Но комбинация autoMode + powerful subagents создаёт ситуацию, где ответственность размыта: кто автор ADR — человек, назвавший subagent, или subagent, записавший файл?
+Subagents in Claude Code can have full `tools: "*"` access and write to the repo. That is tempting: "let `adr-author` write the whole ADR itself". But the combination of autoMode + powerful subagents creates a situation where responsibility is blurred: who is the author of the ADR — the human who called the subagent, or the subagent that wrote the file?
 
 ## Decision Drivers
 
-* Вторая директива: "Claude — душный напарник, не эксперт. Единственный автор — человек."
-* Lossy brief при Task-tool subagent invocation — критик на read-only этим не страдает, автор-subagent страдает.
-* Ретроспективный аудит: если subagent написал что-то плохое, неясно кто обнаружил и когда.
-* PR review process: человек ожидает увидеть свой diff, не diff третьего лица.
+* Second directive: "Claude is a pedantic partner, not an expert. The only author is the human."
+* Lossy brief on Task-tool subagent invocation — a read-only critic does not suffer from this, an author subagent does.
+* Retrospective audit: if a subagent wrote something bad, it is unclear who found it and when.
+* PR review process: the human expects to see their own diff, not a third party's.
 
 ## Considered Options
 
-* **Option A: Все агенты read-only — читают, критикуют, возвращают текстовую оценку.** Действия делает человек через `gh` / `edit`.
-* **Option B: Часть агентов — authors, часть — critics.** `adr-author` пишет сам, `adr-reviewer` критикует.
-* **Option C: Все агенты могут писать, но только в draft-ветки, merge всегда человеком.** Safety net через ветки.
+* **Option A: All agents are read-only — they read, critique and return a textual assessment.** The human takes the actions through `gh` / `edit`.
+* **Option B: Some agents are authors, some are critics.** `adr-author` writes on its own, `adr-reviewer` critiques.
+* **Option C: All agents can write, but only to draft branches, and merge is always done by a human.** Safety net through branches.
 
 ## Decision Outcome
 
-Chosen option: **Option A для agents, но skills — authors**. Это различие критично: **agents — субагенты в Claude Code sense** (invoked via `Task` или `@agent-name`); **skills — структурированные prompts/tools которые использует main loop**. Skill `adr-author` пишет ADR, но под main-loop authority; он не отдельный subagent с своим контекстом. Agent `adr-reviewer` — отдельный read-only subagent, который просматривает diff.
+Chosen option: **Option A for agents, but skills are authors**. This distinction is critical: **agents are subagents in the Claude Code sense** (invoked via `Task` or `@agent-name`); **skills are structured prompts/tools that the main loop uses**. The `adr-author` skill writes an ADR, but under main-loop authority; it is not a separate subagent with its own context. The `adr-reviewer` agent is a separate read-only subagent that looks through the diff.
 
-Опция B имеет конфуз: "author" как агент делает работу, которую Venil должен делать сам. Опция C добавляет ветки-draft, которые создают review overhead без решения проблемы (кто автор? всё равно subagent).
+Option B has a confusion: an "author" as an agent does the work that Venil should do personally. Option C adds draft branches, which create review overhead without solving the problem (who is the author? still the subagent).
 
 ### Positive Consequences
 
-* Ответственность за каждый файл в репо — у человека или у main-loop (который под контролем человека).
-* Agents как mental load-balancers: берут на себя проверку полноты, не отвлекая main loop.
-* Легко аудировать: PR-git blame показывает именно вашу авторскую линию, не линию subagent'а.
-* Мягкое принуждение к engagement: вы должны прочитать findings и применить, а не принять "готово".
+* Responsibility for every file in the repo lies with the human or with the main loop (which is under the human's control).
+* Agents as mental load balancers: they take on the completeness check without distracting the main loop.
+* Easy to audit: PR git blame shows your authorship line, not a subagent's.
+* A soft push towards engagement: you have to read the findings and apply them, not accept "done".
 
 ### Negative Consequences
 
-* Теряется возможный speedup от parallel authoring subagents.
-* Findings критиков могут игнорироваться при спешке — human дисциплина.
-* Skill vs agent различие неочевидно новичку — требуется документация.
+* A possible speedup from parallel authoring subagents is lost.
+* Critics' findings may be ignored in a hurry — human discipline.
+* The skill vs agent distinction is not obvious to a newcomer — documentation is required.
 
-## Уточнение: две подкатегории агентов
+## Clarification: two subcategories of agents
 
-После реализации стало ясно, что агенты делятся на два класса:
+After implementation it became clear that agents fall into two classes:
 
-**Pure critics** (только чтение, возвращают markdown-отчёт):
+**Pure critics** (read only, return a markdown report):
 - `adr-reviewer`
 - `domain-reviewer`
 - `backlog-groomer`
 - `security-reviewer`
 - `docs-reviewer`
 
-Эти имеют tools только из read-only набора (Read, Glob, Grep, read-only MCP calls, `git diff`-like Bash). Никогда не пишут в файловую систему и не мутируют GitHub.
+These have tools only from the read-only set (Read, Glob, Grep, read-only MCP calls, `git diff`-like Bash). They never write to the file system and do not mutate GitHub.
 
-**Author-gateways** (имеют ограниченный Write для вызова skills):
-- `domain-researcher` — invoke'ит `domain-discovery` skill, который пишет в `docs/domain/<bc>/overview.md`
-- `solutions-architect` — invoke'ит `adr-author` skill, который пишет в `docs/decisions/NNNN-*.md`
+**Author-gateways** (have limited Write for invoking skills):
+- `domain-researcher` — invokes the `domain-discovery` skill, which writes to `docs/domain/<bc>/overview.md`
+- `solutions-architect` — invokes the `adr-author` skill, which writes to `docs/decisions/NNNN-*.md`
 
-Эти агенты не "пишут код" в смысле implementation — они hub'ы для structured author-skills, продукт которых — docs-артефакты (не исходники). Скилл сам контролирует что именно пишется, через rigid-interview protocol (≥3 options, Bad≥Good и т.д.). Агент — просто контекстный wrapper.
+These agents do not "write code" in the implementation sense — they are hubs for structured author skills whose product is docs artifacts (not source code). The skill itself controls what exactly gets written, through a rigid-interview protocol (≥3 options, Bad≥Good, etc.). The agent is just a context wrapper.
 
-Что это НЕ:
-- Не авторы production code — ни один агент не может редактировать `.py`, `.go`, `.ts`, `.js` и т.п.
-- Не мутаторы GitHub — ни у одного нет `mcp__github__create_*`, `mcp__github__update_*`, `mcp__github__close_*`.
+What this is NOT:
+- Not authors of production code — no agent can edit `.py`, `.go`, `.ts`, `.js`, etc.
+- Not GitHub mutators — none has `mcp__github__create_*`, `mcp__github__update_*`, `mcp__github__close_*`.
 
 ## Confirmation
 
-Автоматическая проверка в CI:
+Automated check in CI:
 
-- Pure critics (5 файлов) — не имеют `Edit`, `Write`, `mcp__github__create*`, `mcp__github__update*` в frontmatter.
-- Author-gateways (2 файла) — имеют `Write`, но не имеют `Edit` или мутирующих MCP-tools (они пишут новые файлы через skills, не редактируют существующие).
-- Ни один агент не имеет `Bash` без whitelist-паттерна.
+- Pure critics (5 files) — do not have `Edit`, `Write`, `mcp__github__create*`, `mcp__github__update*` in frontmatter.
+- Author-gateways (2 files) — have `Write`, but do not have `Edit` or mutating MCP tools (they write new files through skills, they do not edit existing ones).
+- No agent has `Bash` without a whitelist pattern.
 
 ## Re-visit Trigger
 
-* Claude Code получает нативную поддержку ролей "assistant contributor" (subagent пишет, но помечает файл special author metadata).
-* Количество subagent invocations в день > 20 — тогда ручная интеграция findings становится bottleneck'ом, нужна частичная автоматизация.
+* Claude Code gets native support for "assistant contributor" roles (a subagent writes, but marks the file with special author metadata).
+* The number of subagent invocations per day is > 20 — then manual integration of findings becomes a bottleneck and partial automation is needed.
 
 ## Links
 
-* `bootstrap/agents/` — все семь агентов с tool-constrained frontmatter (pure critics — read-only tools; author-gateways — Write для docs-skills только)
+* `bootstrap/agents/` — all seven agents with tool-constrained frontmatter (pure critics — read-only tools; author-gateways — Write for docs skills only)
 * `../principles.md#2`

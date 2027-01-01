@@ -1,40 +1,44 @@
 # AGENTS.md — MACH
 
-> Инструкции для любого агента. Claude Code читает этот файл сам, CLAUDE.md не нужен.
+> Instructions for any agent. Claude Code reads this file by itself, a CLAUDE.md is not needed.
 
-## Где живёт знание
+## Where knowledge lives
 
-| Что | Где |
+| What | Where |
 |---|---|
-| Задачи | GitHub Issues |
-| Архитектурные решения | `docs/decisions/` (MADR 4.0) |
-| Принципы | `docs/principles.md` |
-| Ловушки LLM | `docs/anti-patterns.md` |
-| План переноса v1 → v2 и опись файлов | `docs/port/PLAN.md`, `tools/port-run/ledger.tsv` |
-| Как развернуть харнесс | `DEPLOY.md` |
-| Файлы v1, ушедшие из работы | `docs/history/` (копии, по описи) |
+| Tasks | GitHub Issues |
+| Architecture decisions | `docs/decisions/` (MADR 4.0) |
+| Principles | `docs/principles.md` |
+| Typical LLM traps | `docs/anti-patterns.md` |
+| Port from v1 to v2 and the file ledger | `docs/port/PLAN.md`, `tools/port-run/ledger.tsv` |
+| How to deploy the harness | `DEPLOY.md` |
+| Retired v1 files | `docs/history/` (copies in their original wording, listed in the ledger) |
 
-Голова оператора, память LLM и история чата источниками истины не являются. Что не записано в репозитории, то потеряется.
+The operator's head, the memory of an LLM and a chat history are not sources of truth. What is not written in the repository will be lost.
 
-## Структура
+## Layout
 
 ```
-plugin/                  — харнесс: плагин Claude Code
-├── agents/              — девять ролей по вызову
+plugin/                  — the harness: a Claude Code plugin
+├── agents/              — nine roles, called when needed
 ├── skills/              — feature, plan, adr-author, codex-review, handoff,
 │                          domain-discovery, backlog-review, project-health
-├── hooks/hooks.json     — хук формата коммитов
-├── scripts/             — сам хук и его тесты
-├── bin/                 — config (валидатор и чтение конфига), jev-check
-└── config/              — schema.json и defaults.json
-.claude-plugin/marketplace.json — каталог для `claude plugin marketplace add`
-setup/harness            — assess / apply / verify / uninstall, два слоя
-tests/                   — config, setup, jev, приёмка голым Claude, границы плагина
-tools/port-run/          — опись переноса и её проверка
-bootstrap/hardware/, bootstrap/scripts/mini-*  — машина владельца, Mac mini
+├── hooks/hooks.json     — the commit format hook
+├── scripts/             — the hook itself and its tests
+├── bin/                 — config (validates and reads the config), jev-check
+└── config/              — schema.json and defaults.json
+.claude-plugin/marketplace.json — catalog for `claude plugin marketplace add`
+setup/harness            — assess / apply / verify / uninstall, two layers
+tests/                   — suites per part, coverage gate, end-to-end run, acceptance with live Claude
+tools/port-run/          — the port ledger and its check
+bootstrap/hardware/, bootstrap/scripts/mini-*  — the owner's machine, a Mac mini
 ```
 
-## Проверки
+## Language
+
+Everything in the repository is in English. Four things stay in Russian because they work in it or are kept as they were: the `ru` labels of `setup/harness`, the trigger phrases in skills, the Russian words that `.semgrep/hedging.yml` accepts, and the archive in `docs/history/`.
+
+## Checks
 
 ```bash
 claude plugin validate plugin --strict
@@ -44,30 +48,36 @@ bash tests/lint/no-hardcode.sh
 bash tests/config/run.sh
 bash tests/setup/run.sh
 bash tests/jev/run.sh
+bash tests/scripts/run.sh
 bash plugin/scripts/test-commit-msg-check.sh
-bash tests/acceptance/deploy-bare.sh   # нужен ключ подписки, без него выходит 77
-bash tests/plugin-scope/no-plugin-no-writes.sh   # тоже нужен ключ подписки
+bash bootstrap/scripts/test-mini-preflight.sh
+bash tests/coverage.sh                 # runs the six suites above, not the linters; 80% for Python and for shell
+bash tests/e2e/run.sh                  # real Claude Code with a stub model, no key needed
+bash tests/acceptance/deploy-bare.sh   # needs a subscription key, exits 77 without one
+bash tests/plugin-scope/no-plugin-no-writes.sh   # needs a subscription key too
 ```
 
-## Как идёт задача
+A new script that runs on a user's machine needs a suite: `tests/coverage.sh` fails when none runs it.
 
-`/mach:feature <N>` ведёт задачу от issue до PR. Ветка, `plan.md`, ADR при архитектурной значимости, реализация, проверки проекта, сверка с критериями приёмки, критики по тому, что затронуто, Codex, коммит и PR, передача работы. Вливает владелец.
+## How a task runs
 
-## Жёсткие правила
+`/mach:feature <N>` takes a task from the issue to a pull request: branch, `plan.md`, an ADR when the change is architecturally significant, implementation, the project's checks, comparison with the acceptance criteria, critics for the parts that changed, Codex, commit and pull request, hand-off. The owner merges.
 
-1. Архитектурно значимое решение оформляется ADR отдельным PR до реализации. Договорённость в чате решением не считается.
-2. PR ссылается на задачу: `Closes #NNN`. Проверка тела PR в CI это требует. Если был ADR, то ещё `Implements docs/decisions/NNNN-*.md`.
-3. Коммиты и заголовки PR в формате Conventional Commits: `type(scope): message`. Хук плагина проверяет тему коммита. Заголовок PR при squash становится темой коммита в main.
-4. ADR после принятия не правятся, кроме статуса.
-5. `plugin/` и `.claude-plugin/marketplace.json` не переносить: проекты включают плагин из этого дерева на уровне local.
-6. Правило, проверка или строка промпта попадают в харнесс, только если называют отказ, который предотвращают (`docs/port/PLAN.md` §2).
+## Hard rules
 
-## MCP-серверы
+1. An architecturally significant decision is recorded as an ADR in a pull request of its own, before the implementation. An agreement in a chat is not a decision.
+2. A pull request refers to its task: `Closes #NNN`. CI checks the body for it. If there was an ADR, add `Implements docs/decisions/NNNN-*.md`.
+3. Commits and pull request titles follow Conventional Commits: `type(scope): message`. The plugin's hook checks the commit subject. With a squash merge the title becomes the subject on main.
+4. An accepted ADR is not edited, except for its status. In January 2027 the ADRs were translated from Russian; no decision was changed.
+5. Do not move `plugin/` or `.claude-plugin/marketplace.json`: projects enable the plugin from this tree at local scope.
+6. A rule, a check or a line of a prompt enters the harness only if it names the failure it prevents (`docs/port/PLAN.md` §2).
 
-`.mcp.json` в корне подключает три сервера. Транспортная политика описана в ADR-0028.
+## MCP servers
 
-| Сервер | Транспорт | Версия | Зачем |
+`.mcp.json` in the root connects three servers. The transport policy is in ADR-0028.
+
+| Server | Transport | Version | Why |
 |---|---|---|---|
-| Serena | stdio | `v1.2.0` | Навигация по символам кода |
-| Context7 | stdio | `2.2.4` | Актуальная документация библиотек |
-| GitHub | HTTP | — | Issues, PR, actions |
+| Serena | stdio | `v1.2.0` | Navigation by code symbols |
+| Context7 | stdio | `2.2.4` | Current documentation of libraries |
+| GitHub | HTTP | — | Issues, pull requests, actions |

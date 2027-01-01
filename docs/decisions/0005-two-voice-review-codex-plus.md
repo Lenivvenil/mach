@@ -2,63 +2,63 @@
 
 * Status: accepted
 * Date: 2026-04-21
-* Amended: 2026-06-10 — model pin `gpt-5.2` → `gpt-5.5`: `gpt-5.2` retired для ChatGPT-аккаунтов (400 invalid_request_error), см. #266. Решение (pin stable Plus-модели, graceful degradation) не меняется — только значение pin.
+* Amended: 2026-06-10 — model pin `gpt-5.2` → `gpt-5.5`: `gpt-5.2` retired for ChatGPT accounts (400 invalid_request_error), see #266. The decision (pin a stable Plus model, graceful degradation) does not change — only the pin value does.
 * Deciders: venil
 * Tags: quality, review, cost
 
 ## Context and Problem Statement
 
-Single-model review имеет систематические слепые пятна — класс ошибок, которые одно модель-семейство распознаёт плохо, а другое ловит сразу. Для серьёзных личных проектов (где в случае бага переделывать некому) второе независимое мнение повышает качество за нулевую дополнительную стоимость при наличии уже оплаченной ChatGPT Plus подписки с Codex CLI через sign-in-with-ChatGPT (не API billing).
+Single-model review has systematic blind spots — a class of errors that one model family recognises poorly and another catches immediately. For serious personal projects (where there is nobody to redo the work if there is a bug), a second independent opinion raises quality at zero additional cost, given an already paid ChatGPT Plus subscription with Codex CLI via sign-in-with-ChatGPT (not API billing).
 
 ## Decision Drivers
 
-* Independent model family — GPT-5.2/5.3 и Claude Sonnet/Opus ловят разные классы багов.
-* Zero marginal cost — ChatGPT Plus уже оплачен на персональный аккаунт.
-* Plus-OAuth нестабилен для newest Codex models (intermittent "model not supported" на gpt-5.3-codex per GitHub issues openai/codex#14181, openai/codex#14735) — нужен graceful degradation.
-* Лимит ChatGPT Plus: 10-25 Code Reviews per week — hard cap, который может исчерпаться при интенсивной неделе.
+* Independent model family — GPT-5.2/5.3 and Claude Sonnet/Opus catch different classes of bugs.
+* Zero marginal cost — ChatGPT Plus is already paid for on a personal account.
+* Plus-OAuth is unstable for the newest Codex models (intermittent "model not supported" on gpt-5.3-codex per GitHub issues openai/codex#14181, openai/codex#14735) — graceful degradation is needed.
+* ChatGPT Plus limit: 10-25 Code Reviews per week — a hard cap that can run out in an intensive week.
 
 ## Considered Options
 
-* **Option A: Single-voice, только `/review` от Claude.** Быстро, без graceful degradation issues.
-* **Option B: Two-voice Claude + Codex Plus с hard dependency.** Если Codex упал — блокировка merge.
-* **Option C: Two-voice с graceful degradation.** Codex упал → open `type:deferred-review` issue, merge не блокируется. Pinned model `gpt-5.2` (стабильнее чем gpt-5.3-codex).
-* **Option D: Two-voice Claude + local Qwen3-Coder.** Нет внешних зависимостей, но на Intel Mac mini 3-8 tokens/sec — painful.
+* **Option A: Single-voice, only `/review` from Claude.** Fast, without graceful degradation issues.
+* **Option B: Two-voice Claude + Codex Plus with a hard dependency.** If Codex is down — merge is blocked.
+* **Option C: Two-voice with graceful degradation.** Codex is down → open a `type:deferred-review` issue, merge is not blocked. Pinned model `gpt-5.2` (more stable than gpt-5.3-codex).
+* **Option D: Two-voice Claude + local Qwen3-Coder.** No external dependencies, but on an Intel Mac mini it is 3-8 tokens/sec — painful.
 
 ## Decision Outcome
 
-Chosen option: **Option C**, с Option D как fallback после нескольких подряд Plus-квота-боям. Graceful degradation критична: без неё Codex-flake блокирует весь pipeline, и это нарушит четвёртую директиву `docs/principles.md` ("knowledge в инструментах"), превратив review-стадию в источник обмана вместо гейта качества.
+Chosen option: **Option C**, with Option D as a fallback after several Plus quota failures in a row. Graceful degradation is critical: without it a Codex flake blocks the whole pipeline, and that would violate the fourth directive of `docs/principles.md` ("knowledge in tools"), turning the review stage into a source of deception instead of a quality gate.
 
-Pinned `gpt-5.2` стабильнее, чем `gpt-5.3-codex`, — жертвуем чуть меньшим качеством ради предсказуемости. Model-pin в `~/.codex/config.toml`, не hard-coded в скриптах.
+Pinned `gpt-5.2` is more stable than `gpt-5.3-codex` — we accept slightly lower quality for the sake of predictability. The model pin is in `~/.codex/config.toml`, not hard-coded in scripts.
 
 ### Positive Consequences
 
-* Паттерн уже подтверждён на smoke-test'е: Codex нашёл реальный miss (`pytest` в `pyproject.toml`), который `/review` пропустил.
-* Нулевая дополнительная стоимость (Plus уже оплачен).
-* Graceful degradation: Codex flake = `type:deferred-review` issue, не блокирует работу.
-* `/review` + `/codex-review` агрегируются — Claude видит findings Codex и может откликнуться на расхождения, что повышает engagement обоих ревьюеров.
+* The pattern is already confirmed by the smoke test: Codex found a real miss (`pytest` in `pyproject.toml`) that `/review` had let through.
+* Zero additional cost (Plus is already paid for).
+* Graceful degradation: a Codex flake = a `type:deferred-review` issue, does not block work.
+* `/review` + `/codex-review` are aggregated — Claude sees the Codex findings and can respond to disagreements, which increases the engagement of both reviewers.
 
 ### Negative Consequences
 
-* Plus limits (10-25 reviews/week) ставят верхнюю границу — при интенсивной работе неделя может закрыться quota-ом, и несколько PR пойдут без two-voice.
-* Pinning на `gpt-5.2` жертвует качеством newest Codex; regression не обнаружится пока модель не вернётся.
-* Возможная перегрузка findings от двух ревьюеров — при расхождении по minor-пунктам человек теряет время на разрешение.
-* Дополнительный внешний сервис в критическом пути — Plus downtime эффективно делает часть PR «недопроверенными».
+* Plus limits (10-25 reviews/week) set an upper bound — under intensive work the quota may close out the week, and several PRs will go without two-voice.
+* Pinning to `gpt-5.2` sacrifices the quality of the newest Codex; a regression will not be found until the model comes back.
+* Possible overload of findings from two reviewers — when they disagree on minor points, the human loses time resolving it.
+* An additional external service in the critical path — Plus downtime effectively makes some PRs "under-reviewed".
 
 ## Confirmation
 
-Критерий эффективности: за 30 дней работы Codex нашёл ≥ 1 не-false-positive в PR, который `/review` пропустил. Если нет — two-voice не оправдывает себя, возврат к Option A. Если да — продолжать.
+Effectiveness criterion: over 30 days of work Codex found ≥ 1 non-false-positive in a PR that `/review` had let through. If not — two-voice does not justify itself, return to Option A. If yes — continue.
 
-Операционный критерий: количество `type:deferred-review` issues < 20% всех PR — иначе Plus flake слишком частый, и мы работаем фактически без второго ревью. При превышении — начать испытание Option D (локальный Qwen3-Coder) как замену.
+Operational criterion: the number of `type:deferred-review` issues is < 20% of all PRs — otherwise the Plus flake is too frequent and we are effectively working without a second review. If exceeded — start trialling Option D (local Qwen3-Coder) as a replacement.
 
 ## Re-visit Trigger
 
-* Anthropic выпускает primitive для multi-provider review (например, Claude Code нативно умеет звать OpenAI).
-* Опубликованы надёжные бенчмарки, которые показывают что Plus-stable Codex `gpt-5.2` значимо хуже нового (тогда смена pin).
-* Локальный Qwen3-Coder (или аналог) становится производительным на доступном железе (например, апгрейд на Mac mini M5 с NPU).
-* `type:deferred-review` issues превышают 20% — Plus-OAuth flake перестал быть редкостью.
+* Anthropic releases a primitive for multi-provider review (for example, Claude Code can natively call OpenAI).
+* Reliable benchmarks are published showing that Plus-stable Codex `gpt-5.2` is significantly worse than the new one (then change the pin).
+* A local Qwen3-Coder (or an equivalent) becomes performant on available hardware (for example, an upgrade to a Mac mini M5 with an NPU).
+* `type:deferred-review` issues exceed 20% — the Plus-OAuth flake is no longer rare.
 
 ## Links
 
-* `graceful-degradation` реализация: `bootstrap/scripts/review-codex.sh`
+* `graceful-degradation` implementation: `bootstrap/scripts/review-codex.sh`
 * Plus model pin: `bootstrap/templates/codex-config.toml`
-* GitHub issues по Plus-OAuth flake: openai/codex#14181, openai/codex#14735
+* GitHub issues on the Plus-OAuth flake: openai/codex#14181, openai/codex#14735

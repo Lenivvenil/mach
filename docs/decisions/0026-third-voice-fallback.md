@@ -43,7 +43,7 @@ The two branches issue #132 names are infeasible at the start:
   ADR-0005's "zero marginal cost" decision driver.
 
 This ADR is architecturally significant per
-`docs/principles.md#что-значит-архитектурно-значимо`:
+`docs/principles.md#what-architecturally-significant-means-the-adr-trigger`:
 
 * The decision either adds a new cross-cutting vendor dependency to
   the critical PR path (one of the proposed options does) **or**
@@ -70,9 +70,9 @@ named explicitly in the Decision Outcome.
 ## Decision Drivers
 
 * **Principle 1 — no vague trade-offs, three permitted answer forms.**
-  This ADR commits to (b) "правильный вариант с явным указанием
-  условий применимости" for the chosen option, and (c) "не знаю,
-  требуются эмпирические данные" for two of the rejected options
+  This ADR commits to (b) "the right option with an explicit statement
+  of the conditions where it applies" for the chosen option, and (c) "I don't know,
+  empirical data is required" for two of the rejected options
   whose facts could not be re-verified at draft time. Neither form is
   hedging; both are explicit about what is decided and what is open.
   Numerical values in this ADR (the new 35% threshold) are derived
@@ -677,7 +677,7 @@ Reconsider this decision (or the ADR-0005 amendment it carries) when
   become moot.
 * **Two consecutive `/gate-audit` runs report two-voice review's
   ROI as < 0.2** (per the operational rule in
-  `docs/principles.md` "Gate ROI обязателен"). The two-voice
+  `docs/principles.md` "Gate ROI is mandatory"). The two-voice
   mechanism itself is removed or restructured; this ADR's
   amendment is superseded by the structural change.
 * **Panickssery 2024's cross-family diversity claim is contradicted

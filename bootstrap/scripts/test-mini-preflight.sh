@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # test-mini-preflight.sh — smoke-test for the report_accumulated section of mini-preflight.sh (#257)
 #
-# Verifies that the "что накопилось за отсутствие" section:
+# Verifies that the "While you were away" section:
 #   - is skipped silently outside a git repo
 #   - computes days-since-last-session from session-log filenames
 #   - lists proposed ADRs with age
@@ -65,7 +65,7 @@ printf '# 0001. Test decision\n\n* Status: proposed\n* Date: 2026-01-01\n' \
 echo ""
 echo "T2: non-git directory"
 out=$(cd "$NONGIT_DIR" && bash "$SCRIPT" 2>/dev/null || true)
-if echo "$out" | grep -q "Что накопилось"; then
+if echo "$out" | grep -q "While you were away"; then
     fail "section printed outside a git repo"
 else
     pass "section silently skipped outside a git repo"
@@ -75,15 +75,15 @@ fi
 echo ""
 echo "T3: days-since-last-session math"
 out=$(cd "$REPO_DIR" && bash "$SCRIPT" 2>/dev/null || true)
-if echo "$out" | grep -q "Что накопилось"; then
+if echo "$out" | grep -q "While you were away"; then
     pass "section header printed inside a git repo"
 else
     fail "section header missing inside a git repo"
 fi
-if echo "$out" | grep -qE 'дн(ей|\.) с последней сессии \(2026-01-01\)'; then
+if echo "$out" | grep -qE 'days since the last session \(2026-01-01\)'; then
     pass "days-away computed from session-log filename"
 else
-    fail "days-away line missing or malformed; got: $(echo "$out" | grep 'сесси' || echo '<none>')"
+    fail "days-away line missing or malformed; got: $(echo "$out" | grep 'session' || echo '<none>')"
 fi
 
 # ---- T4: gh unusable (offline) → warn + same exit code as with working gh ----
@@ -97,12 +97,12 @@ trap 'rm -rf "$NONGIT_DIR" "$REPO_DIR" "$SHIM_DIR"' EXIT
 printf '#!/bin/sh\nexit 1\n' > "$SHIM_DIR/gh"
 chmod +x "$SHIM_DIR/gh"
 out=$(cd "$REPO_DIR" && PATH="$SHIM_DIR:$PATH" bash "$SCRIPT" 2>/dev/null) || true
-if echo "$out" | grep -q "gh недоступен"; then
+if echo "$out" | grep -q "gh is unavailable"; then
     pass "unusable gh degrades with warn"
 else
     fail "gh-degradation warn missing; got: $(echo "$out" | tail -5 | tr '\n' ' ')"
 fi
-if echo "$out" | grep -qE 'Готов к сессии|блокирующих проблем'; then
+if echo "$out" | grep -qE 'Ready for the session|blocking problem'; then
     pass "script reaches final status line despite gh degradation (no mid-section crash)"
 else
     fail "script did not reach final status line with broken gh"

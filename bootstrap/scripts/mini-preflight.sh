@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# mini-preflight — утренний чек окружения перед началом работы.
-# Выводит зелёный/жёлтый/красный статус по каждому элементу.
+# mini-preflight — morning check of the environment before work starts.
+# Prints a green, yellow or red status for each item.
 
 set -uo pipefail
 
@@ -27,34 +27,34 @@ if security list-keychains 2>/dev/null | grep -q login; then
         warn "Keychain locked — run: security unlock-keychain ~/Library/Keychains/login.keychain-db"
     fi
 else
-    fail "login.keychain-db не найдена"
+    fail "login.keychain-db not found"
 fi
 
 if [ -n "${SOPS_AGE_KEY_FILE:-}" ] && [ -f "$SOPS_AGE_KEY_FILE" ]; then
-    ok "SOPS_AGE_KEY_FILE экспортирована и существует"
+    ok "SOPS_AGE_KEY_FILE is exported and the file exists"
 else
-    warn "SOPS_AGE_KEY_FILE не установлена в env (mise sops reader её не найдёт)"
+    warn "SOPS_AGE_KEY_FILE is not set (the mise sops reader will not find the key)"
 fi
 
 echo ""
-echo "Auth состояние:"
+echo "Auth:"
 if gh auth status >/dev/null 2>&1; then
     ok "gh auth: $(gh api user --jq .login 2>/dev/null || echo ok)"
 else
-    fail "gh auth не активна — запусти: gh auth login"
+    fail "gh auth is not active — run: gh auth login"
 fi
 
 if command -v codex >/dev/null 2>&1; then
     _tc=$(command -v timeout 2>/dev/null || command -v gtimeout 2>/dev/null || echo "")
     if [ -n "$_tc" ] && "$_tc" 10 codex login status 2>/dev/null | grep -qi "logged in\|authenticated\|ok"; then
-        ok "codex login активен"
+        ok "codex login is active"
     elif [ -z "$_tc" ] && codex login status 2>/dev/null | grep -qi "logged in\|authenticated\|ok"; then
-        ok "codex login активен"
+        ok "codex login is active"
     else
-        warn "codex login статус неясен или startup завис — fix: rm ~/.codex/auth.json && codex login --device-auth"
+        warn "codex login status is unclear or startup hangs — fix: rm ~/.codex/auth.json && codex login --device-auth"
     fi
 else
-    warn "codex CLI не установлен (opt-in; нужен для /codex-review)"
+    warn "codex CLI is not installed (optional, needed for /mach:codex-review)"
 fi
 
 echo ""
@@ -62,7 +62,7 @@ echo "Claude Code env:"
 if [ -n "${ANTHROPIC_DEFAULT_SONNET_MODEL:-}" ] && [ -n "${ANTHROPIC_DEFAULT_OPUS_MODEL:-}" ]; then
     ok "models pinned: sonnet=$ANTHROPIC_DEFAULT_SONNET_MODEL opus=$ANTHROPIC_DEFAULT_OPUS_MODEL"
 else
-    warn "ANTHROPIC_DEFAULT_{SONNET,OPUS}_MODEL не установлены"
+    warn "ANTHROPIC_DEFAULT_{SONNET,OPUS}_MODEL are not set"
 fi
 
 echo ""
@@ -71,10 +71,10 @@ if command -v tailscale >/dev/null 2>&1; then
     if tailscale status >/dev/null 2>&1; then
         ok "tailscale up, IP: $(tailscale ip -4 2>/dev/null | head -1)"
     else
-        warn "tailscale не запущен"
+        warn "tailscale is not running"
     fi
 else
-    warn "tailscale CLI не найден"
+    warn "tailscale CLI not found"
 fi
 
 echo ""
@@ -82,7 +82,7 @@ echo "SSH keepalive:"
 if grep -rq '^[[:space:]]*ClientAliveInterval[[:space:]]' /etc/ssh/sshd_config /etc/ssh/sshd_config.d/ 2>/dev/null; then
     ok "sshd ClientAliveInterval configured (SSH drops during advisor calls prevented)"
 else
-    warn "sshd ClientAliveInterval не задан — SSH может обрываться на длинных advisor-вызовах; проверь шаг 19 в mac-mini-2018.md (и ClientAliveCountMax)"
+    warn "sshd ClientAliveInterval is not set — SSH may drop during long advisor calls; see step 19 in mac-mini-2018.md (and ClientAliveCountMax)"
 fi
 
 echo ""
@@ -90,72 +90,72 @@ echo "Claude Code:"
 if command -v claude >/dev/null 2>&1; then
     ok "claude: $(claude --version 2>/dev/null | head -1)"
 else
-    fail "claude бинарь не найден в PATH"
+    fail "claude not found in PATH"
 fi
 
-# --- «Ритуал возвращения»: что накопилось, пока оператора не было (#257) ---
-# Report-only: секция никогда не меняет exit-код (не трогает $failed) и ничего
-# не мутирует. Деградация по Принципу 9: любой сбой gh/jq → warn + пропуск секции.
+# --- What piled up while the operator was away (#257) ---
+# Report-only: this section never changes the exit code (does not touch $failed) and
+# changes nothing. Principle 9: any failure of gh or jq is a warning and the section is skipped.
 report_accumulated() {
     local repo_root tc
-    repo_root=$(git rev-parse --show-toplevel 2>/dev/null) || return 0  # вне git-репо секции нет
+    repo_root=$(git rev-parse --show-toplevel 2>/dev/null) || return 0  # no section outside a git repository
 
     echo ""
-    echo "Что накопилось за отсутствие ($(basename "$repo_root")):"
+    echo "While you were away ($(basename "$repo_root")):"
 
     if ! command -v jq >/dev/null 2>&1; then
-        warn "jq не найден — секция пропущена"
+        warn "jq not found — section skipped"
         return 0
     fi
-    # timeout-обёртка: gh без сети может висеть десятки секунд, а preflight интерактивен.
-    # Не переиспользуем _tc из codex-блока выше: тот инициализируется только в своей
-    # ветке и под set -u здесь был бы unbound.
+    # timeout: without a network gh can hang for tens of seconds, and preflight is interactive.
+    # _tc from the codex block above is not reused: it is set only in its own
+    # branch and would be unbound here under set -u.
     tc=$(command -v timeout 2>/dev/null || command -v gtimeout 2>/dev/null || echo "")
     _gh() {
-        # 15s: дольше codex-овых 10s — gh run list на холодном TCP заметно медленнее
+        # 15s, longer than the 10s for codex: gh run list is much slower on a cold connection
         if [ -n "$tc" ]; then "$tc" 15 gh "$@" 2>/dev/null; else gh "$@" 2>/dev/null; fi
     }
 
-    # --- Локальные подсекции (работают и офлайн — до gh-гейта) ---
+    # --- Local parts (work offline too, so they come before the gh check) ---
 
-    # Дней с последней сессии — по имени последнего session-log файла (YYYY-MM-DD)
+    # Days since the last session, from the name of the newest session-log file (YYYY-MM-DD)
     local last_log last_date days_away
     last_log=$(find "$repo_root/session-log" -name '*.md' 2>/dev/null | sort | tail -1)
     if [ -n "$last_log" ]; then
         last_date=$(basename "$last_log" .md)
         days_away=$(jq -rn --arg d "$last_date" '((now - (($d + "T00:00:00Z") | fromdate)) / 86400 | floor)' 2>/dev/null || echo "")
         if [ -n "$days_away" ]; then
-            if [ "$days_away" -gt 7 ]; then  # неделя: дольше — пауза, а не выходные
-                warn "$days_away дней с последней сессии ($last_date)"
+            if [ "$days_away" -gt 7 ]; then  # more than a week is a break, not a weekend
+                warn "$days_away days since the last session ($last_date)"
             else
-                ok "$days_away дн. с последней сессии ($last_date)"
+                ok "$days_away days since the last session ($last_date)"
             fi
         fi
     fi
 
-    # Proposed-ADR с возрастом из строки '* Date:' — чисто локальный grep,
-    # сознательно ДО gh-гейта: офлайн-оператор должен видеть протухшие ADR
+    # Proposed ADRs with their age from the line '* Date:'. A local grep,
+    # deliberately before the gh check: stale ADRs must show up offline as well
     local adr_file adr_date adr_age
     for adr_file in "$repo_root"/docs/decisions/[0-9]*.md; do
         [ -f "$adr_file" ] || continue
         if grep -q '^\* Status: proposed' "$adr_file"; then
             adr_date=$(grep -m1 '^\* Date:' "$adr_file" | sed 's/^\* Date:[[:space:]]*//')
             adr_age=$(jq -rn --arg d "$adr_date" '((now - (($d + "T00:00:00Z") | fromdate)) / 86400 | floor)' 2>/dev/null || echo "?")
-            warn "proposed ADR: $(basename "$adr_file") — $adr_age дн."
+            warn "proposed ADR: $(basename "$adr_file") — $adr_age days"
         fi
     done
 
-    # --- Сетевые подсекции (gh-гейт) ---
+    # --- Network parts (need gh) ---
 
     if ! command -v gh >/dev/null 2>&1 || ! _gh auth status >/dev/null; then
-        warn "gh недоступен — CI/issues/PR секции пропущены (офлайн-режим, Принцип 9)"
+        warn "gh is unavailable — CI, issues and PRs skipped (offline mode, Principle 9)"
         return 0
     fi
 
-    # CI: последний прогон каждого workflow; limit 50, чтобы редкие scheduled-прогоны
-    # не выпадали из окна в активный день. Красное = любой завершившийся не-success
+    # CI: the latest run of each workflow; limit 50, so that rare scheduled runs
+    # stay in the window on a busy day. Red is any finished run that is not a success
     # (failure, cancelled, timed_out, startup_failure); in-progress (conclusion == "")
-    # не красим. max_by(.createdAt) — не полагаемся на порядок вывода gh.
+    # are not red. max_by(.createdAt): do not rely on the order of gh output.
     local runs red_lines ok_lines line
     if runs=$(_gh run list --limit 50 --json workflowName,status,conclusion,createdAt) && [ -n "$runs" ]; then
         red_lines=$(echo "$runs" | jq -r 'group_by(.workflowName) | map(max_by(.createdAt)) | .[] | select(.conclusion != "success" and .conclusion != "") | "\(.workflowName): \(.conclusion) (\(.createdAt[:10]))"')
@@ -167,27 +167,27 @@ report_accumulated() {
             while IFS= read -r line; do ok "CI: $line"; done <<<"$ok_lines"
         fi
     else
-        warn "gh run list не ответил — CI-секция пропущена"
+        warn "gh run list did not answer — CI skipped"
     fi
 
-    # Авто-issues (mutation weekly, deferred-review): OR-фильтр через jq —
-    # несколько --label у gh issue list означают AND, не OR.
-    # gsub: вычищаем control-символы из заголовков (ANSI-смаглинг в терминал).
+    # Issues opened by automation (mutation weekly, deferred-review). The OR filter is in jq,
+    # because several --label options of gh issue list mean AND.
+    # gsub removes control characters from titles, so that a title cannot send ANSI codes to the terminal.
     local auto_issues
-    if auto_issues=$(_gh issue list --state open --limit 100 --json number,title,createdAt,labels); then  # 100: с запасом против дефолтных 30 — в репо уже ~30 открытых
-        echo "$auto_issues" | jq -r '.[] | select(.labels | any(.name == "type:mutation-report" or .name == "type:deferred-review")) | "#\(.number) \(.title[:60] | gsub("[[:cntrl:]]"; "")) — \((now - (.createdAt | fromdate)) / 86400 | floor) дн."' \
-            | while IFS= read -r line; do [ -n "$line" ] && warn "не прочитано: $line"; done
+    if auto_issues=$(_gh issue list --state open --limit 100 --json number,title,createdAt,labels); then  # the default of 30 is too few
+        echo "$auto_issues" | jq -r '.[] | select(.labels | any(.name == "type:mutation-report" or .name == "type:deferred-review")) | "#\(.number) \(.title[:60] | gsub("[[:cntrl:]]"; "")) — \((now - (.createdAt | fromdate)) / 86400 | floor) days"' \
+            | while IFS= read -r line; do [ -n "$line" ] && warn "unread: $line"; done
     else
-        warn "gh issue list не ответил — auto-issue секция пропущена"
+        warn "gh issue list did not answer — issues skipped"
     fi
 
-    # Открытые PR с возрастом (gsub — та же чистка control-символов)
+    # Open PRs with their age (the same gsub)
     local prs
     if prs=$(_gh pr list --json number,title,createdAt); then
-        echo "$prs" | jq -r '.[] | "#\(.number) \(.title[:60] | gsub("[[:cntrl:]]"; "")) — \((now - (.createdAt | fromdate)) / 86400 | floor) дн."' \
-            | while IFS= read -r line; do [ -n "$line" ] && warn "открыт PR: $line"; done
+        echo "$prs" | jq -r '.[] | "#\(.number) \(.title[:60] | gsub("[[:cntrl:]]"; "")) — \((now - (.createdAt | fromdate)) / 86400 | floor) days"' \
+            | while IFS= read -r line; do [ -n "$line" ] && warn "open PR: $line"; done
     else
-        warn "gh pr list не ответил — PR-секция пропущена"
+        warn "gh pr list did not answer — PRs skipped"
     fi
 
     return 0
@@ -196,9 +196,9 @@ report_accumulated
 
 echo ""
 if [ $failed -eq 0 ]; then
-    printf '%sГотов к сессии.%s\n' "$GREEN" "$NC"
+    printf '%sReady for the session.%s\n' "$GREEN" "$NC"
     exit 0
 else
-    printf '%s%d блокирующих проблем.%s Исправь перед началом работы.\n' "$RED" "$failed" "$NC"
+    printf '%s%d blocking problem(s).%s Fix them before you start.\n' "$RED" "$failed" "$NC"
     exit 1
 fi

@@ -25,19 +25,19 @@ The PreToolUse hook enforces commit-message policy (Conventional Commits, issue 
 
 ## Decision Outcome
 
-Chosen option: **B (per-project install)**, because it is the only option where the governance boundary is defined by the physical fact of installation, not by a path pattern or configuration entry — which is precisely what the new principle *«Scope инструмента ограничен явной установкой»* (added to `docs/principles.md` as part of this ADR) requires.
+Chosen option: **B (per-project install)**, because it is the only option where the governance boundary is defined by the physical fact of installation, not by a path pattern or configuration entry — which is precisely what the new principle *"A tool's scope is bounded by explicit installation"* (added to `docs/principles.md` as part of this ADR) requires.
 
 Driver prioritisation: #1 and #3 are load-bearing — any option violating the isolation principle is excluded regardless of other considerations. A violates the principle by definition (global mechanism). D and F are both path/config-based and create a class of error "pattern accidentally matched where it should not" — this is structurally indistinguishable from a boundary failure. Driver #4 (trivial rollback) acts as a tie-breaker among the remaining options and confirms B. Driver #2 is a necessary condition for the ADR to exist at all; it does not discriminate between options.
 
 Accepted trade-off: B requires an explicit install action in every new pet project and is subject to drift between hook copies (the same problem addressed by ADR-0010 for `~/.claude/` artifacts). Both downsides concern operations, not the boundary. The boundary is the load-bearing invariant; operability is a solvable problem.
 
-References: `docs/principles.md` §3 *«Автоматизировать только низкорискованное»* (security-sensitive controls over commits justify a second enforcement point); `docs/principles.md` §5 *«Scope инструмента ограничен явной установкой»* (installation fact as the only legitimate boundary mechanism).
+References: `docs/principles.md` §3 *"Automate only low-risk"* (security-sensitive controls over commits justify a second enforcement point); `docs/principles.md` §5 *"A tool's scope is bounded by explicit installation"* (installation fact as the only legitimate boundary mechanism).
 
 ### Positive Consequences
 
 * **The governance boundary becomes observable:** `ls .git/hooks/commit-msg` gives an unambiguous answer to "is this repository governed?" No hidden state in global configs, allowlist files, or path patterns.
 * **Terminal commits in pet projects follow the same rules as Claude-mediated ones.** The gap described in Context is closed. Governance cannot be bypassed simply by switching terminals.
-* **Future extension of the tool becomes disciplined.** The new principle *«Scope инструмента ограничен явной установкой»* cuts off an entire class of future temptations (global launchd plists, shell-rc entries, path-based conditions). Any such proposal now automatically requires reconsidering the principle, not just an ADR.
+* **Future extension of the tool becomes disciplined.** The new principle *"A tool's scope is bounded by explicit installation"* cuts off an entire class of future temptations (global launchd plists, shell-rc entries, path-based conditions). Any such proposal now automatically requires reconsidering the principle, not just an ADR.
 * **Rollback is trivial and local.** If the hook proves incorrect or limiting — removing it from one repository does not affect others. Experimentation is possible without fear of broad consequences.
 
 ### Negative Consequences
@@ -100,7 +100,7 @@ Decision is reconsidered if **any** of the following falsifiable conditions occu
 
 3. **Change of development environment:** transition to working across multiple machines simultaneously (e.g. laptop + desktop + mini with real synchronisation of pet projects between them). In this scenario "physical installation" ceases to be a local property — the hook must somehow synchronise, and B begins to require additional infrastructure. Then a comparative re-visit of B vs D is appropriate.
 
-4. **The principle *«Scope инструмента ограничен явной установкой»* proves to be a blocker for a needed capability.** If a justified need arises for something systemically integrated (e.g. a global git template for new repositories with pre-baked governance), and the only way to implement it is through a mechanism the principle forbids — this signals that either the principle is too rigid, or the decision under it is too limiting. Both are reconsidered.
+4. **The principle *"A tool's scope is bounded by explicit installation"* proves to be a blocker for a needed capability.** If a justified need arises for something systemically integrated (e.g. a global git template for new repositories with pre-baked governance), and the only way to implement it is through a mechanism the principle forbids — this signals that either the principle is too rigid, or the decision under it is too limiting. Both are reconsidered.
 
 ## Links
 

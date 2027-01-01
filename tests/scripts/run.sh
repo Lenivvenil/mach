@@ -78,10 +78,12 @@ git -C "$T/repo" remote add origin "$T/origin.git"
 git -C "$T/repo" push -q origin main
 sweep() { OUT=$(cd "$T/repo" && bash "$REPO/scripts/sweep-worktree.sh" "$@" 2>&1); RC=$?; }
 branch() { git -C "$T/repo" branch --list "sweep/$1-*" --format '%(refname:short)'; }
+git -C "$T/repo" commit -q --allow-empty -m "chore: not pushed"
 sweep create 7 "  Fix: The  Bug! "
 is "$RC" 0 "create"
 is "$(printf '%s' "$OUT" | tail -1)" "$T/repo/.sweep/7" "prints the path"
 is "$(branch 7)" sweep/7-fix-the-bug "branch name from the title"
+is "$(git -C "$T/repo/.sweep/7" rev-parse HEAD)" "$(git -C "$T/repo" rev-parse origin/main)" "starts from origin/main, not from local commits"
 sweep create 7 again; is "$RC" 1 "the same ticket twice"
 has "$OUT" "cleanup 7" "and names the way out"
 echo work > "$T/repo/.sweep/7/new.txt"
@@ -93,6 +95,7 @@ is "$(git -C "$T/repo" show refs/sweep-abandoned/7:new.txt)" work "keeps uncommi
 sweep create 8 half && git -C "$T/repo" worktree remove --force .sweep/8
 sweep cleanup 8; is "$(branch 8)" "" "cleanup after a half-finished one"
 sweep cleanup 9; is "$RC" 0 "cleanup of an unknown ticket does nothing"
+sweep create 11 "$(printf 'long title %.0s' 1 2 3 4 5 6)"; is "$(branch 11)" sweep/11-long-title-long-title-long-title-long-ti "a long title is cut"
 sweep create x title; has "$OUT" "must be numeric" "ticket is not a number"
 sweep create 1 '!!!'; has "$OUT" "slug is empty" "title without letters"
 sweep create 1; is "$RC" 1 "create without a title"
@@ -186,7 +189,7 @@ fake gh 'case "$1 $2" in
   "auth status") ;;
   "api user") echo octocat ;;
   "run list") echo "[{\"workflowName\":\"CI\",\"status\":\"completed\",\"conclusion\":\"failure\",\"createdAt\":\"2026-01-02T00:00:00Z\"},{\"workflowName\":\"CI\",\"status\":\"completed\",\"conclusion\":\"success\",\"createdAt\":\"2026-01-01T00:00:00Z\"},{\"workflowName\":\"Nightly\",\"status\":\"in_progress\",\"conclusion\":\"\",\"createdAt\":\"2026-01-02T00:00:00Z\"}]" ;;
-  "issue list") echo "[{\"number\":5,\"title\":\"Survivors\",\"createdAt\":\"2026-01-01T00:00:00Z\",\"labels\":[{\"name\":\"type:mutation-report\"}]},{\"number\":6,\"title\":\"Plain\",\"createdAt\":\"2026-01-01T00:00:00Z\",\"labels\":[]}]" ;;
+  "issue list") echo "[{\"number\":5,\"title\":\"Surv\\u0007ivors\",\"createdAt\":\"2026-01-01T00:00:00Z\",\"labels\":[{\"name\":\"type:mutation-report\"}]},{\"number\":6,\"title\":\"Plain\",\"createdAt\":\"2026-01-01T00:00:00Z\",\"labels\":[]},{\"number\":8,\"title\":\"Later\",\"createdAt\":\"2026-01-01T00:00:00Z\",\"labels\":[{\"name\":\"type:deferred-review\"}]}]" ;;
   "pr list") echo "[{\"number\":7,\"title\":\"Open \\u001b[31mone\",\"createdAt\":\"2026-01-01T00:00:00Z\"}]" ;;
 esac'
 touch "$T/age.key"
@@ -202,7 +205,8 @@ has "$OUT" "($(cat "$T/today"))" "a session today is not a gap"
 has "$OUT" "CI: CI: failure (2026-01-02)" "the newest run of a workflow counts"
 hasnt "$OUT" "2026-01-01)" "older runs are not shown"
 has "$OUT" "CI: Nightly: in_progress" "a running workflow is not red"
-has "$OUT" "#5 Survivors" "report issues"
+has "$OUT" "#5 Survivors" "report issues, without the control characters in a title"
+has "$OUT" "#8 Later" "deferred reviews"
 hasnt "$OUT" "#6 Plain" "ordinary issues are not listed"
 has "$OUT" "#7 Open [31mone" "open pull requests, without the control characters in a title"
 fake gh 'case "$1" in auth) ;; *) exit 1 ;; esac'; fake codex 'echo expired'; fake tailscale 'exit 1'

@@ -74,6 +74,8 @@ session "$T/project" "git commit --allow-empty -m 'ticket: own type'" "$T/own.js
 is "$(commits "$T/project")" 3 "a commit type from .claude/mach.json is accepted"
 session "$T/project" "git commit --allow-empty -m 'feat: not in the list'" "$T/own2.jsonl"
 is "$(commits "$T/project")" 3 "a type that the project does not list is blocked"
+if grep -q 'types ticket. Got' "$T/own2.jsonl"; then ok "with the types of the project in the reason"
+else fail "the reason of the hook is not in the session"; fi
 rm "$T/project/.claude/mach.json"
 
 echo "other projects"

@@ -112,6 +112,8 @@ jobs:
       - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
       - name: Harness tests (fake package managers, temp HOME)
         run: bash tests/setup/run.sh
+      - name: Maintenance scripts (fakes for the programs they call)
+        run: bash tests/scripts/run.sh
       - name: assess --json on the runner
         run: |
           python3 setup/harness assess --project . --json > assess.json

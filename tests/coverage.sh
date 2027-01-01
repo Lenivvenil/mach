@@ -43,7 +43,8 @@ rm -rf "$REPO/.port-run/coverage"
 mkdir -p "$OUT/bin" "$OUT/kcov"
 
 git ls-files '*.sh' | grep -vE '^(tests|docs/history|plugin/evals|tools/port-run/lib)/|(^|/)test-[^/]*$' > "$OUT/shell.txt"
-{ git ls-files '*.py' | grep -vE '^(tests|docs/history)/'; printf '%s\n' plugin/bin/config plugin/bin/jev-check setup/harness; } > "$OUT/python.txt"
+# Python: *.py files and files without an extension that start with a python3 line.
+{ git ls-files '*.py'; git grep -lIE '^#!.*python3' | grep -vE '\.[a-z]+$'; } | grep -vE '^(tests|docs/history)/' | sort -u > "$OUT/python.txt"
 
 {
     printf '[run]\nparallel = true\nbranch = true\ndata_file = %s/.coverage\npatch = _exit\ninclude =\n' "$OUT"
@@ -105,6 +106,19 @@ done
 
 "$PY" -m coverage combine -q --rcfile="$OUT/coveragerc" "$OUT" || exit 1
 "$PY" -m coverage report --rcfile="$OUT/coveragerc" --show-missing --skip-empty --fail-under="$MIN" || failed=1
+# coverage.py says nothing about a file that never ran.
+"$PY" - "$OUT" "$REPO" <<'PY' || failed=1
+import sys
+from coverage import CoverageData
+out, repo = sys.argv[1:]
+data = CoverageData(f"{out}/.coverage")
+data.read()
+ran = {name.removeprefix(repo + "/") for name in data.measured_files()}
+missing = [path for path in open(f"{out}/python.txt").read().split() if path not in ran]
+for path in missing:
+    print(f"coverage: no suite runs {path}")
+sys.exit(1 if missing else 0)
+PY
 
 "$PY" - "$OUT" "$MIN" <<'PY' || failed=1
 import glob, json, sys
